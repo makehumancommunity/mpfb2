@@ -150,7 +150,6 @@ reports
 *.bak
 *~
 
-# Transient notes 
-feature-requests/
-non-coding-efforts/
+# Transient notes
+efforts/
 
