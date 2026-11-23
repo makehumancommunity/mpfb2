@@ -108,6 +108,11 @@ class MPFB_PT_Asset_Settings_Panel(Abstract_Panel):
             if ASSET_PACK_STATUS["status"].startswith("FIX_ERROR"):
                 box.label(text="An error occurred while")
                 box.label(text="trying to fix the zip.")
+            if ASSET_PACK_STATUS["status"].startswith("EXTRACT_ERROR"):
+                box.label(text="Could not extract the")
+                box.label(text="zip into the user data")
+                box.label(text="directory. It may be full")
+                box.label(text="or not writable.")
         box.operator("mpfb.load_pack")
         box.operator("mpfb.install_target")
 
