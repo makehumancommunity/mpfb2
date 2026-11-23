@@ -420,6 +420,57 @@ installing a pack over an older copy of itself overwrites file by file.
 
 ---
 
+#### install_asset_pack_zip(filename, target_dir, check_zip_mode)
+
+Install one asset pack zip into `target_dir`. This is the whole single-pack install step: it puts
+`check_asset_pack_zip()` and `fix_and_extract_asset_pack_zip()` together with a plain extraction,
+according to the check mode the user has chosen in Library Settings. It is the method to call to install
+a pack; the two above it are the halves it is built from.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `filename` | `str` | — | Path to the zip file to install |
+| `target_dir` | `str` | — | Destination directory, normally `LocationService.get_user_data()` |
+| `check_zip_mode` | `str` | — | `"BLOCK"`, `"FIX"` or `"INSTALL"` |
+
+The three check modes are:
+
+| Mode | Behaviour |
+|------|-----------|
+| `"BLOCK"` | A zip that does not look like an asset pack is refused, and nothing is extracted |
+| `"FIX"` | A zip that does not look like an asset pack is repaired on the way in, if it can be |
+| `"INSTALL"` | The zip is extracted as it is, whatever the check says |
+
+**Returns:** `tuple[bool, str | None, bool]` — `(success, error_status, was_fixed)`. `error_status` is
+`None` on success, and otherwise one of:
+
+| Code | Meaning |
+|------|---------|
+| `"MACOS"`, `"STRUCTURE"`, `"NO_PACKS"`, `"INVALID_ZIP: <reason>"` | From `check_asset_pack_zip()`, including `"INVALID_ZIP: File does not exist"` for a path that is not there |
+| `"FIX_FAILED"`, `"FIX_ERROR: <reason>"` | From `fix_and_extract_asset_pack_zip()`, in `"FIX"` mode only |
+| `"EXTRACT_ERROR: <reason>"` | The zip opened but could not be extracted into `target_dir` |
+
+`was_fixed` is `True` when the zip had to be repaired on the way in, which lets the caller tell the user
+that the pack was installed but was not in the shape it should have been.
+
+Three things it deliberately does **not** do, all of which belong to the caller:
+
+- It does not call `update_all_asset_lists()`. Rescanning the asset roots is expensive and the result is
+  the same for a whole batch, so the refresh is once per batch rather than once per pack.
+- It does not report to the user or write to `ASSET_PACK_STATUS`. It returns a status code, and mapping
+  codes to wording is the UI layer's job — see
+  [`assetsettingspanel.py`](../ui/apply_assets/assetlibrary.md).
+- It does not log on the caller's behalf at `WARN` or `ERROR`.
+
+No exception escapes for a file that could be opened as a zip. `"EXTRACT_ERROR"` covers the cases a
+`BadZipFile` check does not catch: an unwritable or full `target_dir` (`OSError`), a password-protected
+zip (`RuntimeError` from `extractall()`) and an unsupported compression method (`NotImplementedError`).
+Note in particular that `"EXTRACT_ERROR"` and `"FIX_ERROR"` are different things — an extraction that
+failed in `"BLOCK"` or `"INSTALL"` mode never attempted a fix, so reporting it as a fix error would be
+telling the user about something that never happened.
+
+---
+
 ## Examples
 
 ### Discovering and Loading Assets
@@ -455,6 +506,7 @@ for mat_path in alt_materials:
 
 ```python
 from mpfb.services.assetservice import AssetService
+from mpfb.services.locationservice import LocationService
 
 # Check if system assets are installed
 if AssetService.system_assets_pack_is_installed():
@@ -464,6 +516,21 @@ if AssetService.system_assets_pack_is_installed():
 for pack_name in AssetService.get_pack_names():
     assets = AssetService.get_asset_names_in_pack(pack_name)
     print(f"Pack '{pack_name}': {len(assets)} assets")
+
+# Install several packs, refreshing the asset lists once at the end
+target_dir = LocationService.get_user_data()
+installed = 0
+for zip_path in ["/tmp/pack_one.zip", "/tmp/pack_two.zip"]:
+    success, status, was_fixed = AssetService.install_asset_pack_zip(zip_path, target_dir, "BLOCK")
+    if success:
+        installed = installed + 1
+        if was_fixed:
+            print(f"{zip_path} had to be repaired on the way in")
+    else:
+        print(f"{zip_path} could not be installed: {status}")
+
+if installed:
+    AssetService.update_all_asset_lists()
 ```
 
 ### Working with Custom Rigs

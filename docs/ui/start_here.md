@@ -49,7 +49,7 @@ The box states which of three situations applies, using `get_system_assets_statu
 
 | Status | What is drawn |
 |---|---|
-| System assets not installed | The shared "not installed" lines, plus a "Get asset packs" web link and an "Install pack from zip" button |
+| System assets not installed | The shared "not installed" lines, plus a "Get asset packs" web link and an "Install pack from zip" button (`mpfb.load_pack`, which installs one or more packs — see [Asset library](apply_assets/assetlibrary.md)) |
 | System assets installed but outdated | The shared "old version" lines, plus the same two buttons |
 | Assets installed | How many packs were found, plus a "Find more asset packs" web link |
 
