@@ -227,3 +227,147 @@ def test_fix_no_packs_fails():
         result = AssetService.fix_and_extract_asset_pack_zip(no_packs, tmp)
         assert result is not None, "fix_and_extract should fail for a zip with no packs dir"
 
+
+# ----------------------------------------------------------------------
+# AssetService.install_asset_pack_zip
+#
+# The single-pack install step: check_asset_pack_zip() and
+# fix_and_extract_asset_pack_zip() put together with a plain extraction, according to the user's
+# chosen check mode. It is tested here rather than through the operator because it contains no
+# bpy at all, so it can be driven directly against a temporary target directory.
+# ----------------------------------------------------------------------
+
+def _pack(name):
+    """Return the absolute path to one of the zip fixtures under test/testdata/packs."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    return os.path.abspath(os.path.join(testdata, "packs", name))
+
+
+def test_install_valid_pack_in_every_check_mode():
+    """A zip that passes the check installs in all three modes, unfixed."""
+    import tempfile
+    valid = _pack("valid.zip")
+    for mode in ("BLOCK", "FIX", "INSTALL"):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = AssetService.install_asset_pack_zip(valid, tmp, mode)
+            assert result == (True, None, False), f"valid.zip in {mode} mode should install cleanly, got: {result}"
+            assert os.path.isdir(os.path.join(tmp, "packs")), f"packs/ should exist in target after {mode}"
+
+
+def test_install_too_deep_pack_is_refused_in_block_mode():
+    """In BLOCK mode a suspect zip is refused and nothing at all is extracted."""
+    import tempfile
+    too_deep = _pack("too_deep_cc0.zip")
+    with tempfile.TemporaryDirectory() as tmp:
+        installed, status, was_fixed = AssetService.install_asset_pack_zip(too_deep, tmp, "BLOCK")
+        assert installed is False, "A zip with one directory level too many should be refused in BLOCK mode"
+        assert status == "STRUCTURE", f"The refusal should carry the check's own status, got: {status}"
+        assert was_fixed is False, "Nothing was fixed"
+        assert os.listdir(tmp) == [], "Nothing should have been extracted into the target directory"
+
+
+def test_install_too_deep_pack_is_fixed_in_fix_mode():
+    """In FIX mode a repairable zip is installed and reported as fixed."""
+    import tempfile
+    for name in ("too_deep_cc0.zip", "mac_corrupted.zip"):
+        with tempfile.TemporaryDirectory() as tmp:
+            installed, status, was_fixed = AssetService.install_asset_pack_zip(_pack(name), tmp, "FIX")
+            assert installed is True, f"{name} should install in FIX mode, got status: {status}"
+            assert status is None, f"A fixed install should carry no error status, got: {status}"
+            assert was_fixed is True, f"{name} had to be repaired, so was_fixed should be True"
+            assert os.path.isdir(os.path.join(tmp, "packs")), f"packs/ should exist after fixing {name}"
+
+
+def test_install_no_packs_fails_in_fix_mode():
+    """A zip that cannot be repaired fails and leaves the target directory clean."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        installed, status, was_fixed = AssetService.install_asset_pack_zip(_pack("no_packs.zip"), tmp, "FIX")
+        assert installed is False, "no_packs.zip cannot be repaired, so it should fail in FIX mode"
+        assert status is not None and status.startswith("FIX_"), f"The failure should be a fix status, got: {status}"
+        assert was_fixed is False, "A failed fix did not fix anything"
+        assert os.listdir(tmp) == [], "A failed fix should leave nothing behind in the target directory"
+
+
+def test_install_no_packs_is_extracted_anyway_in_install_mode():
+    """INSTALL mode is the "install anyway" contract: the check's opinion is ignored."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        result = AssetService.install_asset_pack_zip(_pack("no_packs.zip"), tmp, "INSTALL")
+        assert result == (True, None, False), f"no_packs.zip should be extracted anyway in INSTALL mode, got: {result}"
+        assert os.listdir(tmp), "Something should have been extracted"
+
+
+def test_install_broken_zip_fails_without_raising():
+    """A file that is not a zip at all becomes a failure status, not an exception."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        installed, status, was_fixed = AssetService.install_asset_pack_zip(_pack("broken.zip"), tmp, "INSTALL")
+        assert installed is False, "broken.zip is not a zip file and cannot be installed"
+        assert status.startswith("INVALID_ZIP"), f"A file that is not a zip should report INVALID_ZIP, got: {status}"
+        assert was_fixed is False
+
+
+def test_install_encrypted_zip_fails_without_raising():
+    """The direct regression test for the encrypted-zip crash.
+
+    A password-protected zip passes check_asset_pack_zip, because zip entry names are not
+    encrypted, and then raises RuntimeError from extractall. That is neither a BadZipFile nor an
+    OSError, so it used to escape and take the whole batch with it.
+    """
+    import tempfile
+    encrypted = _pack("encrypted.zip")
+    assert AssetService.check_asset_pack_zip(encrypted) is None, \
+        "The encrypted fixture is supposed to pass the structure check, so that it fails only at extraction"
+    for mode in ("BLOCK", "INSTALL"):
+        with tempfile.TemporaryDirectory() as tmp:
+            installed, status, was_fixed = AssetService.install_asset_pack_zip(encrypted, tmp, mode)
+            assert installed is False, f"An encrypted zip cannot be extracted, but {mode} mode reported success"
+            assert status is not None, "A failed install should carry a status"
+            assert was_fixed is False
+
+
+def test_install_non_existent_path_fails():
+    """A path that is not there is a failure status like any other, not an exception."""
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        missing = os.path.join(tmp, "there_is_no_such_pack.zip")
+        result = AssetService.install_asset_pack_zip(missing, tmp, "INSTALL")
+        assert result == (False, "INVALID_ZIP: File does not exist", False), \
+            f"A missing file should report that it does not exist, got: {result}"
+
+
+def test_install_into_unwritable_directory_is_not_a_fix_error():
+    """An extraction failure must not be reported as a failure to *fix* the zip.
+
+    In BLOCK and INSTALL mode no fixing is even attempted, so "an error occurred while trying to
+    fix the zip" would be telling the user about something that never happened.
+    """
+    import tempfile
+    import stat
+    with tempfile.TemporaryDirectory() as tmp:
+        target = os.path.join(tmp, "readonly")
+        os.mkdir(target)
+        os.chmod(target, stat.S_IRUSR | stat.S_IXUSR)
+        try:
+            installed, status, was_fixed = AssetService.install_asset_pack_zip(_pack("valid.zip"), target, "INSTALL")
+        finally:
+            os.chmod(target, stat.S_IRWXU)
+        assert installed is False, "Extracting into an unwritable directory cannot succeed"
+        assert not status.startswith("FIX_"), f"An extraction failure must not be reported as a fix error, got: {status}"
+        assert status.startswith("EXTRACT_ERROR"), f"An extraction failure should report EXTRACT_ERROR, got: {status}"
+        assert was_fixed is False
+
+
+def test_install_does_not_refresh_the_asset_lists():
+    """Refreshing the asset lists is once per batch, and therefore the caller's business."""
+    import tempfile
+    calls = []
+    original = AssetService.update_all_asset_lists
+    AssetService.update_all_asset_lists = staticmethod(lambda *args, **kwargs: calls.append(1))
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            AssetService.install_asset_pack_zip(_pack("valid.zip"), tmp, "INSTALL")
+    finally:
+        AssetService.update_all_asset_lists = original
+    assert calls == [], "install_asset_pack_zip should not refresh the asset lists itself"
