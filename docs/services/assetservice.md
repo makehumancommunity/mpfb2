@@ -8,6 +8,8 @@ MPFB assets are organized in a hierarchy of data roots: the built-in MPFB data d
 
 The service also manages **asset packs** — bundles of assets distributed as downloadable packages. Pack metadata is stored as JSON files in the user's `packs` directory and can be queried to determine which assets are installed and available.
 
+AssetService also owns the **asset tags** the library panels filter on. Tags are extracted from the asset files themselves during the library scan and merged with any custom tags the user has added, which are persisted in `user_tags.json` in the user config directory. Matching, normalisation, co-occurrence and persistence all live here; the panels and operators only call in. See [Asset Tags](#asset-tags).
+
 In addition, AssetService is responsible for discovering **custom rigs** stored in the `rigs/` subdirectory of user data roots. Custom rigs are JSON files whose names consist only of alphanumeric characters and underscores and which contain an `"identifying_bones"` key. The results are cached in a module-level variable and can be invalidated when a new rig is saved to the library. All methods are static; the class should never be instantiated.
 
 ## Source
@@ -32,6 +34,8 @@ In addition to `ASSET_LIBRARY_SECTIONS` and the asset list cache, the module mai
 - `_ALTERNATIVE_MATERIALS: dict[tuple[str, str], list[str]]` — Alternative material paths, keyed on `(asset_source, asset_subdir)`. Populated on the first call to `alternative_materials_for_asset()` for a given asset and cleared by `invalidate_alternative_materials_cache()`.
 - `_ALTERNATIVE_MATERIAL_TILES: dict[tuple[str, str], list[dict[str, Any]]]` — The same, but for the UI items produced by `alternative_material_tiles_for_asset()`.
 - `_PACKS: dict[str, dict[str, Any]] | None` — Pack name to that pack's JSON contents, which map asset name to the asset's metadata. `None` means "not yet scanned", which is the state `_ensure_pack_metadata()` tests; an empty dict means "scanned, and there are no packs".
+- `_ALL_TAGS_CACHE: list[str] | None` — The sorted list of every tag known across all asset library sections. Initially `None`; populated on the first call to `get_all_asset_tags()` and dropped by `update_asset_list()`, `set_user_tags_for_asset()` and `invalidate_tag_caches()`.
+- `_USER_TAGS: dict[str, list[str]] | None` — Custom user tags loaded from `user_tags.json`, keyed on `<asset_subdir>/<fragment>`. `None` means "not yet loaded from disk", which is the state `_ensure_user_tags()` tests; an empty dict means "loaded, and there are no user tags".
 
 ## Constants
 
@@ -217,7 +221,7 @@ Retrieve asset root directories for a specific subdirectory by appending the sub
 
 #### update_asset_list(asset_subdir="clothes", asset_type="mhclo")
 
-Scan an asset subdirectory for files of the given type and update the global asset list cache. Each cached entry contains `full_path`, `basename`, `dirname`, `fragment`, `name_without_ext`, `label`, and optional `thumb`/`thumb_path` for thumbnail previews.
+Scan an asset subdirectory for files of the given type and update the global asset list cache. Each cached entry contains `full_path`, `basename`, `dirname`, `fragment`, `name_without_ext`, `label`, `file_tags`, `user_tags`, `tags`, and optional `thumb`/`thumb_path` for thumbnail previews. See [Asset Tags](#asset-tags) for the three tag keys. Scanning a subdirectory also drops `_ALL_TAGS_CACHE`, since the set of known tags may have changed.
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -262,6 +266,125 @@ Convert an absolute asset path to a relative fragment of the form `parent_dir/fi
 **Returns:** `str` — The fragment path.
 
 **Raises:** `NotImplementedError` if `relative_to_fragment` is provided.
+
+---
+
+### Asset Tags
+
+Assets can be filtered by tag in the "Apply assets" panels. Tags come from two places and are merged during the library scan, so every entry in the asset list cache carries three keys, all of them sorted lists of unique lowercase strings:
+
+- `file_tags` — tags read out of the asset file itself by `extract_asset_tags()`.
+- `user_tags` — tags the user has added through the `mpfb.edit_asset_tags` dialog, loaded from `user_tags.json`.
+- `tags` — the union of the two. This is the key that `asset_matches_tags()`, `get_all_asset_tags()` and the UI read; the other two are kept separate so that editing user tags does not have to re-read the file.
+
+Tags are always normalised to lowercase, which makes matching case-insensitive but also means a tag's original capitalisation is not preserved anywhere.
+
+#### extract_asset_tags(asset_path, asset_type)
+
+Extract tags from a single asset file, without parsing the full mesh or material.
+
+For `mhclo`, `mhmat` and `proxy` the file is read line by line and the value of each `tag` line is taken. For `mhclo` and `proxy` the read stops at the first `verts` line, so only the header is scanned and a `tag` line appearing after the vertex data is ignored. For `json` (ink layers) the file is parsed and its `tags` key is used, accepting either a list or a comma-separated string.
+
+The value of a `tag` line is kept whole rather than truncated at the first word, so `tag ankle bracelet` yields the single tag `ankle bracelet`, and it is split on commas, so `tag casual, winter` yields two tags. The comma splitting is an MPFB extension which MakeHuman does not share.
+
+A file that cannot be read or parsed yields an empty list rather than raising.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `asset_path` | `str` | — | Absolute path to the asset file |
+| `asset_type` | `str` | — | One of `mhclo`, `mhmat`, `proxy` or `json`. Any other value gives an empty list |
+
+**Returns:** `list[str]` — Sorted unique lowercase tags.
+
+---
+
+#### normalize_tags(tags)
+
+Normalise a comma-separated string or an iterable of tags into the canonical form the rest of the tag API expects: stripped of surrounding whitespace, lowercased, deduplicated, sorted, with empty entries dropped.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `tags` | `list[str] \| str` | — | A comma-separated string, or any iterable of strings |
+
+**Returns:** `list[str]` — Sorted unique lowercase tags.
+
+---
+
+#### get_all_asset_tags()
+
+Return every tag known across all sections in `ASSET_LIBRARY_SECTIONS`. The result is cached in `_ALL_TAGS_CACHE`.
+
+Note that this walks every section, so the first call builds the asset list for each of them if it is not cached already. The caller pays for a full library scan, poses and ink layers included.
+
+**Returns:** `list[str]` — Sorted unique lowercase tags.
+
+---
+
+#### get_cooccurring_tags(selected_tags="")
+
+Return the tags which appear on assets carrying *all* of `selected_tags`, with the selected tags themselves removed. This is what drives the autocompletion in the tag filter field: it narrows the offered tags to those that can still produce a non-empty result. An empty selection gives `get_all_asset_tags()`.
+
+Co-occurrence is computed across all sections rather than the section being browsed.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `selected_tags` | `list[str] \| tuple[str, ...] \| str` | `""` | The currently selected tags, as a comma-separated string or an iterable |
+
+**Returns:** `list[str]` — Sorted unique lowercase tags, excluding those selected.
+
+---
+
+#### asset_matches_tags(asset, selected_tags="")
+
+Check whether an asset list entry carries **all** of the selected tags. The tags combine with AND, not OR, so each tag added to the filter can only narrow the result. An empty selection matches everything.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `asset` | `dict[str, Any]` | — | An asset list entry, as returned by `get_asset_list()`. Its `tags` key is the one tested |
+| `selected_tags` | `list[str] \| tuple[str, ...] \| str` | `""` | The tags to require, as a comma-separated string or an iterable |
+
+**Returns:** `bool` — `True` if the asset carries every selected tag.
+
+---
+
+#### get_user_tags_for_asset(asset_subdir, fragment)
+
+Return the custom user tags stored for one asset, loading `user_tags.json` from the user config directory on first use.
+
+The store is keyed on `<asset_subdir>/<fragment>`, that is, a path rather than the asset's `uuid`. Keying on uuid was considered and rejected: `.mhmat` files carry no `uuid` line at all and ink layers have no uuid concept, so materials and ink layers could only ever fall back to a path key, and uuids are in practice not unique either, since forks and re-uploads keep the original author's.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `asset_subdir` | `str` | — | The asset subdirectory, for example `clothes` |
+| `fragment` | `str` | — | The asset's fragment, as produced by `path_to_fragment()` |
+
+**Returns:** `list[str]` — Sorted unique lowercase tags, empty if the asset has none.
+
+---
+
+#### set_user_tags_for_asset(asset_subdir, fragment, tags)
+
+Set the custom user tags for one asset, write `user_tags.json` back to disk, and update the cached asset list entry in place so that the change shows in the UI without a rescan. Passing an empty value removes the asset's key from the store rather than leaving it as an empty list.
+
+`_ALL_TAGS_CACHE` is dropped, so a newly added tag becomes filterable immediately.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `asset_subdir` | `str` | — | The asset subdirectory, for example `clothes` |
+| `fragment` | `str` | — | The asset's fragment, as produced by `path_to_fragment()` |
+| `tags` | `list[str] \| str` | — | The tags to store, as a comma-separated string or an iterable. Empty removes the entry |
+
+**Returns:** `list[str]` — The normalised tags as stored.
+
+---
+
+#### invalidate_tag_caches()
+
+Empty the tag caches, so that they are recomputed on the next request. This drops the loaded user tags (`_USER_TAGS`), which are then re-read from `user_tags.json`, and the combined list of all known tags (`_ALL_TAGS_CACHE`).
+
+The cached asset lists themselves are **left untouched**, so file tags are not re-extracted and the asset lists are not rescanned. Use `update_all_asset_lists()` for that.
+
+**Returns:** None
 
 ---
 
@@ -531,6 +654,29 @@ for zip_path in ["/tmp/pack_one.zip", "/tmp/pack_two.zip"]:
 
 if installed:
     AssetService.update_all_asset_lists()
+```
+
+### Filtering Assets by Tag
+
+```python
+from .services import AssetService
+
+# Offer the tags which can still narrow the current selection
+selected = ["male", "casual"]
+suggestions = AssetService.get_cooccurring_tags(selected)
+
+# Apply the filter to a section
+assets = AssetService.get_asset_list("clothes", "mhclo")
+matching = {label: item for label, item in assets.items()
+            if AssetService.asset_matches_tags(item, selected)}
+
+# Add a user tag to one asset. The cached entry and the tag suggestions
+# both update immediately; no rescan is needed
+AssetService.set_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo", "favorite, winter")
+
+# Drop the tag caches, for example after editing user_tags.json by hand.
+# Note that this does NOT rescan the asset libraries
+AssetService.invalidate_tag_caches()
 ```
 
 ### Working with Custom Rigs
