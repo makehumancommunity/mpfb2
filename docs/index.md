@@ -48,7 +48,7 @@ These are the top level services which abstract the functionality in MPFB. This 
 you want to do something.
 
 - [HumanService](services/humanservice.md) — high-level character creation and serialization. This is the central service of MPFB.
-- [AssetService](services/assetservice.md) — asset discovery, caching, and pack management
+- [AssetService](services/assetservice.md) — asset discovery, caching, tags, and pack management
 - [MaterialService](services/materialservice.md) — material creation and management
 - [TargetService](services/targetservice.md) — shape key and morph target management
 - [RigService](services/rigservice.md) — armature, bone, weight, and pose operations

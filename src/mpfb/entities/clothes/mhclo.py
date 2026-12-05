@@ -6,6 +6,11 @@ from ...services import ObjectService
 from ...services import LogService
 from ...services import LocationService
 
+# Imported from the module rather than from the services package on purpose. The package route
+# happens to work, since services/__init__.py binds AssetService before the services which import
+# Mhclo, but that is an import order waiting to be changed by someone.
+from ...services.assetservice import parse_tag_line
+
 _LOG = LogService.get_logger("entities.mhclo")
 
 _CONFIG_FILE = None
@@ -27,7 +32,7 @@ class Mhclo:
         self.weights_file = None
         self.material = None
         self.missing_material = None  # Set to the path from the material line when that file does not exist
-        self.tags = ""
+        self.tags = []  # Lowercase tags, as produced by parse_tag_line()
         self.zdepth = 50
         self.first = 0
         self.verts = {}
@@ -170,9 +175,9 @@ class Mhclo:
             elif key == 'uuid':
                 self.uuid = words[1]
             elif key == 'tag':
-                if self.tags != "":
-                    self.tags += ","
-                self.tags += words[1].lower()
+                for tag in parse_tag_line(line):
+                    if tag not in self.tags:
+                        self.tags.append(tag)
             elif key == 'delete_verts':
                 self.delete = True
                 status = 'd'

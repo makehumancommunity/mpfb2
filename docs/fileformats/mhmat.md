@@ -27,7 +27,17 @@ Only keys with values need to be present; absent keys use their defaults.
 - license `<license_type>` - License (e.g., CC0, CC-BY). Defaults to CC0
 - author `<author_name>` - Creator name
 - homepage `<url>` - URL for the material's homepage
-- tag `<tag_text>` - Categorization tag. Can appear multiple times for multiple tags
+- tag `<tag_text>` - Categorization tag. Can appear multiple times for multiple tags. The whole
+  remainder of the line is kept, lowercased, so `tag light brown` is one tag rather than two.
+
+  **MPFB splits a tag line on commas**, so `tag skin, realistic` yields the two tags `skin` and
+  `realistic`, where MakeHuman would read it as the one tag `skin, realistic`. This is an MPFB
+  extension rather than shared behaviour. Tags are shown in MPFB's asset library and can be filtered
+  on; see [AssetService](../services/assetservice.md#asset-tags).
+
+  Note that `.mhmat` files carry no `uuid` in practice — not one of the 3486 materials in the staged
+  community packs has the line — which is why MPFB keys a user's own added tags on the asset's path
+  rather than on its uuid.
 
 ### Colors
 
