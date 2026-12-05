@@ -169,6 +169,7 @@ The UI layer contains ~37 feature subdirectories plus base classes and top-level
 **`MpfbOperator`** (`ui/mpfboperator.py`): Base class for all MPFB operators. Inherits from `bpy.types.Operator`. Provides:
 - `execute(context)` — wraps `hardened_execute()` in try/except. On exception, generates a detailed error report (context, operator info, system info, stack trace) and writes it to a log file.
 - `hardened_execute(context)` — abstract method subclasses must override. This is where the actual operator logic goes.
+- `run_batch(context, items, title)` plus the `process_batch_item` / `batch_item_label` / `batch_finished` hooks — an opt-in facility for operators that loop over many items. It runs modally with a status-bar progress bar and ESC cancellation when there is a UI, synchronously when there is not, isolates per-item failures, and guarantees cleanup. Only one batch runs at a time. See [the UI meta-class docs](ui/meta.md) for the full API; `mpfb.load_pack` is the worked example in the codebase.
 
 ### Top-level panels
 

@@ -111,7 +111,11 @@ ClassManager.add_class(MPFB_PT_My_Feature_Panel)
 
 **Source:** `src/mpfb/ui/mpfboperator.py`
 
-`MpfbOperator` is the base class for every operator defined in MPFB. It inherits from `bpy.types.Operator` and wraps the operator's execution in a try/except block. If an unhandled exception occurs, it generates a detailed error report — including context, operator info, system info, and a full stack trace — and writes it to a log file. This makes it much easier for users to report bugs.
+`MpfbOperator` is the base class for every operator defined in MPFB. It inherits from `bpy.types.Operator` and does two things.
+
+First, it wraps the operator's execution — both `execute()` and `modal()` — in a try/except block. If an unhandled exception occurs, it generates a detailed error report, including context, operator info, system info, and a full stack trace, and writes it to a log file. This makes it much easier for users to report bugs.
+
+Second, it provides an **opt-in batch facility** for operators that have to work through many items and take long enough doing so that Blender would look frozen. Such an operator calls [`run_batch()`](#run_batchcontext-items-title) and overrides a hook or two; the facility takes care of running modally when there is a UI and synchronously when there is not, of the progress bar, of ESC cancellation, and of cleaning up on every exit path. An operator that never calls `run_batch()` is completely unaffected by it.
 
 You should never instantiate `MpfbOperator` directly. Instead, subclass it, override `get_logger()` and `hardened_execute()`, and register the subclass with `ClassManager.add_class()`.
 
@@ -162,17 +166,129 @@ Abstract method that subclasses must override. This is where the actual operator
 
 ---
 
-### Module-level helper
+### The batch facility
+
+An operator that loops over many items — installing several asset packs, generating a batch of characters — would otherwise freeze Blender's UI for the duration, with no progress shown and no way to stop. The batch facility solves that once, for every such operator.
+
+An operator using it says only two things: what its items are, and how to process one of them. Everything else is handled here:
+
+- **Modal when there is a UI, synchronous when there is not.** With a window, one item is processed per timer tick, so Blender redraws between items. In background mode, or in the unit test suite, every item is processed in a plain loop with no timer and no display. The same per-item and completion hooks are called either way, so a batch operator stays fully testable headless.
+- **Three progress displays, driven together.** A progress bar in Blender's bottom status bar (`STATUSBAR_HT_header`), the workspace status text (`workspace.status_text_set()`) and the cursor progress (`window_manager.progress_*`). An operator asks for progress once and gets all three; none of them is optional per operator, so the three can never disagree.
+- **ESC cancels between items, never inside one.** An item that has started is always finished, so no asset pack is left half-extracted and no character half-built. Every other event is passed through, so the rest of the UI stays usable during a batch.
+- **Per-item failures do not end the batch.** A failure reported by the hook *and* an exception raised out of it are both recorded against that item, logged, and the batch carries on with the next one.
+- **Cleanup is guaranteed and idempotent.** The timer, the three displays and the module-level registry are taken down on completion, on ESC, from `cancel()` when Blender ends the operator itself, and from `modal()`'s own exception handler. A progress bar that outlives its operation is worse than no progress bar, so this is the part of the facility that matters most.
+- **One batch at a time, across the whole addon.** The progress display is a single shared resource, so two concurrent batches could not both report honestly. A `run_batch()` call made while another batch is running is refused with a `WARNING` and `{'CANCELLED'}`, rather than queued.
+
+#### run_batch(context, items, title)
+
+Run a long operation over a sequence of items. Call it once, from `invoke()` or from `hardened_execute()`, as soon as the operator knows what it has to process.
+
+| Argument | Type | Description |
+|---|---|---|
+| `context` | `bpy.types.Context` | The current Blender context |
+| `items` | `Sequence` | The items to process. Any sequence of anything — paths, dicts, tuples |
+| `title` | `str` | The batch's name, shown in the progress bar, e.g. `"Installing asset packs"` |
+
+**Returns:** The operator result to hand straight back to Blender: `{'RUNNING_MODAL'}` when the batch runs modally, `{'FINISHED'}` when it has already run synchronously, or `{'CANCELLED'}` when the call was refused because another batch is running.
+
+The items are passed in rather than fetched through a hook, because computing them is usually part of validation the operator wants to own. Nothing is assumed about them: the facility only counts the sequence, indexes it, and hands each element back.
+
+Where `run_batch()` is called from depends on the operator. Most can call it from `invoke()`. A file browser operator must call it from `hardened_execute()`, because `ImportHelper` owns `invoke()` and Blender calls the operator's `exec` only once the file browser has closed.
+
+An empty `items` completes immediately: `batch_finished()` is called with an empty outcome, and the progress display is never set up.
+
+---
+
+#### process_batch_item(context, index, item)
+
+Process one item. **A batch operator must override this.** The base implementation raises `NotImplementedError`.
+
+| Argument | Type | Description |
+|---|---|---|
+| `context` | `bpy.types.Context` | The current Blender context |
+| `index` | `int` | The item's zero-based position in the sequence given to `run_batch()` |
+| `item` | any | The item to process |
+
+**Returns:** `None` when the item was processed successfully, otherwise a short string describing why it was not.
+
+An item that cannot be processed must not end the batch. Returning a reason is the normal way to say so. An exception that escapes is recorded the same way, as `"<ExceptionType>: <message>"`, but it is better to catch it here when the operator has partial work of its own to undo — the random-batch operator deletes a half-built character's objects before carrying on.
+
+---
+
+#### batch_item_label(item)
+
+Return the text identifying one item in the progress bar and the workspace status text. Defaults to `str(item)`, which is rarely what you want for a path.
+
+| Argument | Type | Description |
+|---|---|---|
+| `item` | any | The item to name |
+
+**Returns:** `str` — the item's display name, e.g. `os.path.basename(item)` for a file.
+
+---
+
+#### batch_finished(context, cancelled, succeeded, failures)
+
+Called exactly once when a batch ends, so the operator can report its summary and do any work of its own that belongs after the batch. The base implementation does nothing.
+
+| Argument | Type | Description |
+|---|---|---|
+| `context` | `bpy.types.Context` | The current Blender context |
+| `cancelled` | `bool` | `True` if the batch did not process every item |
+| `succeeded` | `int` | The number of items processed without a failure |
+| `failures` | `list` | The ordered list of `(item, reason)` pairs for the items that failed |
+
+This runs on every exit path: after the last item, after ESC, and when Blender ends the operator itself through `cancel()`. The progress display has already been taken down by the time it is called, so it is safe to report from here. It is also the right place for work that should happen once per batch rather than once per item — refreshing the asset lists, advancing a random seed.
+
+---
+
+#### modal(context, event)
+
+Drives a modal batch, one item per timer tick. **Do not override this in a batch operator**; overriding it is how an operator opts out of the facility entirely (as `mpfb.create_random_human_batch` still does).
+
+The body is wrapped in the same style of try/except as `execute()`: on an unexpected exception it cleans up, writes an error report through `_generate_error_information()`, reports an `ERROR` and returns `{'CANCELLED'}`. Without that wrapper, an escaping exception would skip the cleanup and leave the progress bar in the status bar until Blender was restarted.
+
+Blender only dispatches `modal()` to an operator that returned `{'RUNNING_MODAL'}` *and* registered a modal handler, so defining it here does not reach an operator that never calls `run_batch()`.
+
+---
+
+#### cancel(context)
+
+Called by Blender when it ends the operator itself rather than letting it finish — for instance when another .blend is loaded with Ctrl+O during a batch, which the driver's `PASS_THROUGH` lets through, or when the window closes. It cleans up and calls `batch_finished()` with `cancelled=True`.
+
+It does nothing at all unless this operator instance has a batch running, which matters because Blender also calls `cancel()` when a file browser is dismissed — on an `ImportHelper` operator that is an ordinary "the user changed their mind", not a cancelled batch.
+
+---
+
+### Module-level helpers
 
 #### set_raise_exceptions_in_mpfboperator(raise_exceptions)
 
-Controls whether exceptions caught by `execute()` are re-raised after logging. By default they are swallowed so that a bug in one operator does not crash the entire Blender session.
+Controls whether exceptions caught by `execute()` and `modal()` are re-raised after logging. By default they are swallowed so that a bug in one operator does not crash the entire Blender session.
 
 Set this to `True` in tests so that test failures surface as actual test errors rather than silent `{'CANCELLED'}` returns.
 
 | Argument | Type | Description |
 |---|---|---|
 | `raise_exceptions` | `bool` | `True` to re-raise after logging, `False` to swallow (default) |
+
+#### batch_is_active()
+
+**Returns:** `bool` — `True` while a batch is running anywhere in the addon. This is the one-batch-at-a-time guard, and the reason a second `run_batch()` is refused.
+
+#### get_batch_progress()
+
+**Returns:** `dict` — a copy of the batch registry: `active`, `drawing`, `title`, `index`, `total` and `label`. Intended for tests and debugging; the running batch owns the real thing.
+
+#### BATCH_TIMER_INTERVAL
+
+The timer interval in seconds between items in a modal batch, `0.05` for every batch in MPFB. A shorter interval only shortens the idle gap between items, since the per-item work dominates either way, so there is nothing to gain from making it per operator.
+
+#### BATCH_PROGRESS_TEXT
+
+The progress text template, `"{title} ({index}/{total}): {label}  [ESC to cancel]"`. It is kept as one whole format string with named placeholders, rather than assembled from fragments, so that it can be localized later without being rebuilt. The counter is one-based in user-visible text.
+
+Note that the registry has to be module level: Blender calls a header draw function with the header class as `self`, so the function cannot reach the operator instance without a hand-off, and an operator instance is not guaranteed to outlive its own modal run. It holds only what the bar and the status text need — items, failures and counters live on the operator instance.
 
 ### Example
 
@@ -200,6 +316,66 @@ class MPFB_OT_My_Operator(MpfbOperator):
 
 ClassManager.add_class(MPFB_OT_My_Operator)
 ```
+
+### Example: a batch operator
+
+This is the whole of what a batch operator has to write. It resolves its own items, hands them to `run_batch()`, says how to process one and what to report at the end — and gets the progress bar, ESC cancellation and the cleanup guarantees for free.
+
+```python
+import os
+from mpfb.ui.mpfboperator import MpfbOperator
+from mpfb.services import LogService, ClassManager
+
+_LOG = LogService.get_logger("myfeature.mybatchoperator")
+
+class MPFB_OT_My_Batch_Operator(MpfbOperator):
+    bl_idname = "mpfb.my_batch_operator"
+    bl_label = "Process all the things"
+    bl_description = "Processes every thing in the current selection"
+    # No UNDO: a modal operator does not combine reliably with the UNDO flag.
+    bl_options = {'REGISTER'}
+
+    def get_logger(self):
+        return _LOG
+
+    def hardened_execute(self, context):
+        things = self._resolve_things(context)
+        if not things:
+            self.report({'ERROR'}, "Nothing to process")
+            return {'FINISHED'}
+        self._shared_setup = expensive_thing_done_once()
+        return self.run_batch(context, things, "Processing things")
+
+    def batch_item_label(self, item):
+        return os.path.basename(item)
+
+    def process_batch_item(self, context, index, item):
+        _LOG.debug("Processing thing", item)
+        if not self._is_processable(item):
+            return "not processable"
+        process(item, self._shared_setup)
+        return None
+
+    def batch_finished(self, context, cancelled, succeeded, failures):
+        if cancelled:
+            self.report({'WARNING'}, f"Cancelled after {succeeded} thing(s)")
+            return
+        if failures:
+            names = ", ".join(os.path.basename(item) for item, _ in failures)
+            self.report({'WARNING'}, f"Processed {succeeded}, failed {len(failures)}: {names}")
+        else:
+            self.report({'INFO'}, f"Processed {succeeded} thing(s)")
+
+ClassManager.add_class(MPFB_OT_My_Batch_Operator)
+```
+
+Three things are worth noticing about the shape of it:
+
+- `hardened_execute()` does its own validation and reports its own errors before the batch starts. The facility never second-guesses whether a batch should run.
+- Work that is shared between items is done once, before `run_batch()`, and kept on the operator. Per-item state does not belong there, because `process_batch_item()` is called from `modal()` with the user free to change the scene between ticks.
+- `batch_finished()` does the reporting, not `hardened_execute()` — by the time a modal batch finishes, `hardened_execute()` has long since returned `{'RUNNING_MODAL'}`.
+
+A batch operator can also be driven entirely from `invoke()` instead, which is what an operator with no file browser normally does: validate, then `return self.run_batch(context, items, title)`.
 
 ---
 

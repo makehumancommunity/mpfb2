@@ -86,7 +86,7 @@ This panel collects all configuration that controls how assets are loaded. It is
 
 - **Materials** — selects the material type for skins (`skin_type`), clothes and hair (`clothes_type`), and eyes (`eyes_type`), plus the material instances toggle (`material_instances`).
 - **Clothes, Bodyparts & Proxies** — controls fitting and rigging behaviour: `fit_to_body`, `mask_base_mesh`, `delete_group`, `specific_delete_group`, `set_up_rigging`, `interpolate_weights`, `import_subrig`, `import_weights`, `add_subdiv_modifier`, `subdiv_levels`, and `makeclothes_metadata`.
-- **Install assets** — two buttons that open file browsers: "Load pack from zip file" (`mpfb.load_pack`) and "Install custom target" (`mpfb.install_target`).
+- **Install assets** — the `check_zip` setting, which decides what happens to a zip that does not look like an asset pack, and two buttons that open file browsers: "Load pack from zip file" (`mpfb.load_pack`, which installs one or more packs in a single go) and "Install custom target" (`mpfb.install_target`). When the last install failed, this box also explains what was wrong with the zip, from the status code the operator left in `ASSET_PACK_STATUS`. It holds one status at a time, so after a mixed batch it describes the last failure; the operator's own summary report names every file that failed.
 - **Asset roots** — lets the user override the secondary asset root directory (`second_root`). Changing this value triggers a full rescan of all asset lists via `AssetService.update_all_asset_lists()`.
 - **Advanced** — the `override_bake_check` toggle; it unlocks clothing operations on baked (non-deforming) meshes that would otherwise be blocked.
 
@@ -287,7 +287,30 @@ Adds an ink layer (a JSON-defined texture overlay, such as tattoos or makeup) to
 | Base class | `MpfbOperator`, `ImportHelper` |
 | File filter | `*.zip` |
 
-Opens a file browser filtered to `.zip` files. After the user selects a file, extracts its contents directly into the MPFB user data directory using Python's standard `zipfile` module. Then calls `AssetService.update_all_asset_lists()` to refresh the in-memory asset cache so newly installed assets appear without restarting Blender. Advises the user to restart Blender if assets still do not appear immediately.
+Opens a file browser filtered to `.zip` files, with multi-file selection enabled: shift- or ctrl-selecting several zips installs all of them, rather than silently installing only the first.
+
+Each selected zip is installed by `AssetService.install_asset_pack_zip()` into the MPFB user data directory, according to the `check_zip` setting in Library Settings:
+
+| `check_zip` | Behaviour for a zip that does not look like an asset pack |
+|---|---|
+| `BLOCK` (default) | Refused; nothing is extracted |
+| `FIX` | Repaired on the way in, if it can be; the user is told it was fixed |
+| `INSTALL` | Extracted as it is |
+
+The installation is driven by `MpfbOperator`'s batch facility (see [the UI meta-class docs](../meta.md)), which the operator enters from `hardened_execute()` rather than `invoke()`, because `ImportHelper` owns `invoke()`. That gives it:
+
+- A progress bar in Blender's bottom status bar, naming the zip currently being extracted, plus the workspace status text and the cursor progress.
+- **ESC cancellation** between packs. A pack that has started extracting is always finished, so no pack is left half-installed. The user is told how many were installed before they cancelled.
+- **Per-pack failure isolation.** A bad zip, a missing file, or an encrypted one is reported as one failed pack and the rest still install.
+
+Note that progress advances between packs only. One very large pack — the system assets pack is the common case — still freezes the UI while it extracts, with the bar sitting at `1/1`. That is a limitation of `zipfile.extractall()`, not of the batch facility.
+
+When the batch is done, `AssetService.update_all_asset_lists()` is called **once** for the whole batch, and only if at least one pack installed, so that the in-memory asset cache picks up the new assets without restarting Blender. The summary then depends on how many packs were selected:
+
+- One pack: the same four messages as before multi-select existed — "Assets should now be available…", "Assets fixed and installed…", "Bad zip file, see text" or "Failed to fix zip, see text".
+- Several packs: a counted summary, naming each file that failed, e.g. `Installed 2 of 3 asset pack(s). Failed (1): broken.zip. See Library Settings.`
+
+In both cases the user is advised to restart Blender if assets still do not appear immediately. Running the operator while a batch is already in progress is refused with a warning, since only one batch runs at a time.
 
 ---
 

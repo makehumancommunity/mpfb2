@@ -1059,3 +1059,69 @@ class AssetService:
             return f"FIX_ERROR: {str(e)}"
         finally:
             shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    @staticmethod
+    def install_asset_pack_zip(filename: str, target_dir: str, check_zip_mode: str) -> tuple[bool, str | None, bool]:
+        """Validate, optionally fix, and extract one asset pack zip into the user data directory.
+
+        This is the single-pack install step: it puts check_asset_pack_zip() and
+        fix_and_extract_asset_pack_zip() together with a plain extraction, according to the user's
+        chosen check mode.
+
+        The three check modes are:
+
+        - "BLOCK": a zip that does not look like an asset pack is refused, and nothing is extracted.
+        - "FIX": a zip that does not look like an asset pack is repaired on the way in, if it can be.
+        - "INSTALL": the zip is extracted as it is, whatever the check says.
+
+        No user-visible reporting, logging on the caller's behalf or asset list refreshing happens
+        here. A status code is returned and it is the caller's business to decide what the user is
+        told and when AssetService.update_all_asset_lists() is called -- refreshing the asset lists
+        once per installed pack rather than once per batch would be needlessly expensive.
+
+        Any exception zipfile can raise for a file that passed the check is turned into a failure
+        status rather than propagating. A password-protected zip raises RuntimeError from
+        extractall() and one using an unsupported compression method raises NotImplementedError,
+        neither of which is a BadZipFile.
+
+        Args:
+            filename (str): Path to the zip file to install.
+            target_dir (str): Destination directory, normally LocationService.get_user_data().
+            check_zip_mode (str): One of "BLOCK", "FIX" or "INSTALL".
+
+        Returns:
+            tuple: (success, error_status, was_fixed), where error_status is None on success and
+            otherwise one of the codes from check_asset_pack_zip() ("MACOS", "STRUCTURE",
+            "NO_PACKS", "INVALID_ZIP: <reason>"), from fix_and_extract_asset_pack_zip()
+            ("FIX_FAILED", "FIX_ERROR: <reason>"), or "EXTRACT_ERROR: <reason>" when the zip
+            itself was readable but could not be extracted into target_dir. was_fixed is True
+            when the zip had to be repaired on the way in.
+        """
+        if not os.path.isfile(filename):
+            return False, "INVALID_ZIP: File does not exist", False
+
+        if check_zip_mode == "BLOCK":
+            check = AssetService.check_asset_pack_zip(filename)
+            if check is not None:
+                return False, check, False
+        elif check_zip_mode == "FIX":
+            check = AssetService.check_asset_pack_zip(filename)
+            if check is not None:
+                result = AssetService.fix_and_extract_asset_pack_zip(filename, target_dir)
+                if result is not None:
+                    return False, result, False
+                return True, None, True
+
+        try:
+            with zipfile.ZipFile(filename, "r") as zip_ref:
+                zip_ref.extractall(target_dir)
+        except (zipfile.BadZipFile, zipfile.LargeZipFile) as e:
+            return False, f"INVALID_ZIP: {str(e)}", False
+        except Exception as e:  # pylint: disable=broad-except
+            # The zip opened but could not be extracted: an unwritable or full target directory
+            # (OSError), a password-protected zip (RuntimeError) or an unsupported compression
+            # method (NotImplementedError). None of these is a failure to *fix* the zip, so they
+            # must not be reported as one.
+            return False, f"EXTRACT_ERROR: {str(e)}", False
+
+        return True, None, False

@@ -101,7 +101,7 @@ These are services and classes which are only relevant when interacting with a r
 The UI layer contains all Blender panels and operators. It lives in `src/mpfb/ui/` and is documented in `docs/ui/`.
 
 - [UI Layer Overview](ui/index.md) — directory structure, registration pattern, and internal feature layout
-- [Meta Classes](ui/meta.md) — `Abstract_Panel`, `MpfbOperator`, `MpfbContext`, and the `pollstrategy` decorator
+- [Meta Classes](ui/meta.md) — `Abstract_Panel`, `MpfbOperator` and its batch facility, `MpfbContext`, and the `pollstrategy` decorator
 
 ## Entities
 
