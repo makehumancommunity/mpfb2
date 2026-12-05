@@ -74,6 +74,9 @@ group is optional and has a default, so a file which omits it loads without comp
 | `material` | unset |
 | `tag` | no tags |
 
+Tag lines are the one place where MPFB reads a value differently from MakeHuman; see the `tag` entry
+below.
+
 The keys:
 
 - basemesh `<mesh_name>` - **(not parsed)** Specifies the basemesh format this asset is designed for
@@ -95,12 +98,24 @@ The keys:
 - material `<filename.mhmat>` - Optional path to the material definition file, relative to the directory
   holding the MHCLO file. See [mhmat.md](mhmat.md). Unlike the other keys this line is recognised
   anywhere in the file, including inside the vertex block; see the vertex mapping section below.
-- tag `<tag>` - **(parsed but inert)** Optional, and may occur any number of times. Each `tag` line
-  appends to a single comma-separated string, lowercased, in the order the lines appear. Only the first
-  whitespace-delimited word is kept, so a multi-word tag is truncated: `tag ankle bracelet` becomes
-  `ankle`, and this is common in real assets. The collected tags are stored but read nowhere else in
-  MPFB, so tags currently have no effect on anything — they are neither searchable nor shown in the asset
-  library, and MPFB's writer does not emit them again.
+- tag `<tag>` - Optional, and may occur any number of times. Each `tag` line contributes one or more
+  tags to a list, lowercased and stripped, in the order the lines appear, with duplicates dropped.
+  Unlike `name` and `uuid`, the whole remainder of the line is kept, so `tag ankle bracelet` is the
+  single tag `ankle bracelet` rather than `ankle`.
+
+  **MPFB splits a tag line on commas.** `tag casual, winter` therefore yields the two tags `casual`
+  and `winter`, where MakeHuman would read it as the one tag `casual, winter`. This is an MPFB
+  extension rather than shared behaviour, and it is deliberate: an author writing that line means two
+  tags. No asset in the staged community packs has a comma in a `tag` line, so the divergence is not
+  observable on existing content.
+
+  Tags are read by MPFB's asset library, which shows an asset's tags and can filter the library by
+  them. A user can also add their own tags to any asset; those are stored separately, in
+  `user_tags.json` in the MPFB user configuration directory, and are merged with the file's tags for
+  display and filtering. See [AssetService](../services/assetservice.md#asset-tags).
+
+  Note that MPFB's own MakeClothes **does not write `tag` lines**, so an asset authored in MPFB has no
+  tags in its file and can be found only through user tags.
 - vertexboneweights_file `<filename.mhw>` - **(parsed but inert)** Optional. Names a file of custom
   vertex bone weights for this asset; see [weights.md](weights.md) for its format. Any key *starting
   with* `vertexboneweights` is matched, which is why the name in real files varies, and the value is a
@@ -229,5 +244,5 @@ delete_verts
 
 Read against the parser, that example yields `name` `shirt`, `uuid`
 `59985471-ab08-479f-a32d-2d88411714ef`, `author` `John` — not `John Doe`, since only one word is kept —
-`license` `CC0`, `description` `no description`, since none was given, `tags` `casual,shirt`, `z_depth` 50
-and two vertex mappings. `basemesh` and `max_pole` are not read.
+`license` `CC0`, `description` `no description`, since none was given, `tags` `["casual", "shirt"]`,
+`z_depth` 50 and two vertex mappings. `basemesh` and `max_pole` are not read.

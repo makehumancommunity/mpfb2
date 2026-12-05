@@ -3,6 +3,7 @@ import pytest
 
 from .. import AssetService
 from .. import LocationService
+from .. import dynamic_import
 
 
 def test_assetservice_exists():
@@ -372,6 +373,34 @@ def test_install_does_not_refresh_the_asset_lists():
     finally:
         AssetService.update_all_asset_lists = original
     assert calls == [], "install_asset_pack_zip should not refresh the asset lists itself"
+
+def test_parse_tag_line():
+    """parse_tag_line() -- the single place where the shape of a tag line is decided."""
+    parse_tag_line = dynamic_import("mpfb.services.assetservice", "parse_tag_line")
+
+    # The whole value is kept, rather than truncated at the first word. This is the case the old
+    # Mhclo parsing got wrong
+    assert parse_tag_line("tag ankle bracelet") == ["ankle bracelet"]
+
+    # Commas split, which is an MPFB extension MakeHuman does not share
+    assert parse_tag_line("tag casual, winter") == ["casual", "winter"]
+
+    # Case is folded and surrounding whitespace goes
+    assert parse_tag_line("  TAG   Casual ,  WINTER  \n") == ["casual", "winter"]
+
+    # Empty entries are dropped, and a repeat within one line is not duplicated
+    assert parse_tag_line("tag casual,,  , casual") == ["casual"]
+
+    # A tab after the keyword works the same as a space
+    assert parse_tag_line("tag\tcasual") == ["casual"]
+
+    # Order is the order they were written, not sorted
+    assert parse_tag_line("tag winter, casual") == ["winter", "casual"]
+
+    # Anything which is not a tag line gives nothing, so callers need not test the keyword
+    for line in ("", "\n", "name casual, winter", "tags casual", "tag", "tag   ", "# tag casual"):
+        assert parse_tag_line(line) == [], line
+
 
 def test_extract_asset_tags_and_matching():
     """Test AssetService tag extraction for mhclo, mhmat, and json assets and tag filtering."""

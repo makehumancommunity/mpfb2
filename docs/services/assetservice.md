@@ -279,13 +279,29 @@ Assets can be filtered by tag in the "Apply assets" panels. Tags come from two p
 
 Tags are always normalised to lowercase, which makes matching case-insensitive but also means a tag's original capitalisation is not preserved anywhere.
 
+#### parse_tag_line(line)
+
+**A module-level function rather than a method on AssetService**, since it is also called from outside the service. `from ...services.assetservice import parse_tag_line`.
+
+Parse one `tag` line from an asset file into a list of tags. This is the single place where the shape of a tag line is decided, and both `extract_asset_tags()` and [Mhclo](../entities/clothes/mhclo.md)`.load()` go through it, so an asset's tags cannot depend on which of the two read the file.
+
+The value after the keyword is kept whole rather than truncated at the first word, so `tag ankle bracelet` gives the single tag `ankle bracelet`. It is also split on commas, so `tag casual, winter` gives two tags — an MPFB extension which MakeHuman does not share, documented in [mhclo.md](../fileformats/mhclo.md) and [mhmat.md](../fileformats/mhmat.md). Tags are lowercased and stripped, and empty entries are dropped.
+
+A line which is not a tag line gives an empty list, so a caller does not have to test for the keyword itself.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `line` | `str` | — | One line from an asset file, with or without its trailing newline |
+
+**Returns:** `list[str]` — The line's tags, in the order they were written, without duplicates.
+
+---
+
 #### extract_asset_tags(asset_path, asset_type)
 
 Extract tags from a single asset file, without parsing the full mesh or material.
 
-For `mhclo`, `mhmat` and `proxy` the file is read line by line and the value of each `tag` line is taken. For `mhclo` and `proxy` the read stops at the first `verts` line, so only the header is scanned and a `tag` line appearing after the vertex data is ignored. For `json` (ink layers) the file is parsed and its `tags` key is used, accepting either a list or a comma-separated string.
-
-The value of a `tag` line is kept whole rather than truncated at the first word, so `tag ankle bracelet` yields the single tag `ankle bracelet`, and it is split on commas, so `tag casual, winter` yields two tags. The comma splitting is an MPFB extension which MakeHuman does not share.
+For `mhclo`, `mhmat` and `proxy` the file is read line by line and each line is passed to `parse_tag_line()`. For `mhclo` and `proxy` the read stops at the first `verts` line, so only the header is scanned and a `tag` line appearing after the vertex data is ignored. For `json` (ink layers) the file is parsed and its `tags` key is used, accepting either a list or a comma-separated string.
 
 A file that cannot be read or parsed yields an empty list rather than raising.
 
