@@ -1,4 +1,5 @@
 import bpy, os
+import pytest
 
 from .. import AssetService
 from .. import LocationService
@@ -401,24 +402,89 @@ def test_extract_asset_tags_and_matching():
         assert not AssetService.asset_matches_tags(asset, ["shirt", "shoes"])
 
 
-def test_user_tags_persistence_and_cache_update(monkeypatch):
-    """Test saving, loading, and clearing custom user tags for an asset."""
+def _temporary_user_tags(monkeypatch):
+    """The body of the temporary_user_tags fixture, as a plain generator.
+
+    Kept separately callable so that test_temporary_user_tags_leaves_nothing_loaded can drive the
+    real setup and teardown and then assert on what they left behind. A @pytest.fixture function
+    cannot be called directly, and a test using the fixture cannot see its own teardown.
+    """
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         tags_file = os.path.join(tmp, "user_tags.json")
         monkeypatch.setattr(AssetService, "_user_tags_path", staticmethod(lambda: tags_file))
         AssetService.invalidate_tag_caches()
+        try:
+            yield tags_file
+        finally:
+            # Drop the temporary file's contents out of _USER_TAGS and _ALL_TAGS_CACHE. Whether
+            # monkeypatch has undone the path patch by this point does not matter, since this only
+            # nulls the globals and reloads nothing.
+            AssetService.invalidate_tag_caches()
 
-        saved = AssetService.set_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo", "Favorite, Winter, favorite")
-        assert saved == ["favorite", "winter"], saved
-        assert os.path.isfile(tags_file)
 
-        # Force reload from disk
-        AssetService.invalidate_tag_caches()
-        loaded = AssetService.get_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo")
-        assert loaded == ["favorite", "winter"], loaded
+@pytest.fixture
+def temporary_user_tags(monkeypatch):
+    """Point the user tag store at a temporary file, and leave the tag caches clean afterwards.
 
-        cleared = AssetService.set_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo", "")
-        assert cleared == []
-        assert AssetService.get_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo") == []
+    Both halves matter, and the second one is the easy one to forget. monkeypatch restores
+    AssetService._user_tags_path() when the test ends, but nothing restores AssetService's module
+    globals: a test which has read user tags through the patched path leaves _USER_TAGS holding the
+    temporary file's contents, so every later test in the same Blender process sees "no user tags"
+    rather than re-reading the real user_tags.json. Nothing else in the suite reads user tags today,
+    which is the only reason that has not yet turned into a test passing for the wrong reason.
 
+    Any test which needs a throwaway user tag store should take this fixture rather than patching
+    the path itself. It yields the path of the temporary user_tags.json, which does not exist on
+    disk until something writes to it.
+    """
+    yield from _temporary_user_tags(monkeypatch)
+
+
+def test_user_tags_persistence_and_cache_update(temporary_user_tags):
+    """Test saving, loading, and clearing custom user tags for an asset."""
+    tags_file = temporary_user_tags
+
+    saved = AssetService.set_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo", "Favorite, Winter, favorite")
+    assert saved == ["favorite", "winter"], saved
+    assert os.path.isfile(tags_file)
+
+    # Force reload from disk
+    AssetService.invalidate_tag_caches()
+    loaded = AssetService.get_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo")
+    assert loaded == ["favorite", "winter"], loaded
+
+    cleared = AssetService.set_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo", "")
+    assert cleared == []
+    assert AssetService.get_user_tags_for_asset("clothes", "shoes01/shoes01.mhclo") == []
+
+
+def test_temporary_user_tags_leaves_nothing_loaded():
+    """The fixture must not leak its temporary tags into the tests that follow it.
+
+    This drives _temporary_user_tags() by hand so that the module globals can be inspected after the
+    teardown has run, which is the one thing a test taking the fixture cannot check about itself.
+    Without the reset in the teardown, _USER_TAGS would still hold the temporary file's contents
+    here, and every later test reading user tags would see an empty store rather than the real
+    user_tags.json.
+    """
+    import sys
+    assetservice_module = sys.modules[AssetService.__module__]
+
+    with pytest.MonkeyPatch.context() as monkeypatch:
+        fixture = _temporary_user_tags(monkeypatch)
+        tags_file = next(fixture)
+
+        AssetService.set_user_tags_for_asset("clothes", "leaktest/leaktest.mhclo", "leaked")
+        assert AssetService.get_user_tags_for_asset("clothes", "leaktest/leaktest.mhclo") == ["leaked"]
+        assert assetservice_module._USER_TAGS is not None, "Reading user tags should have populated the cache"
+        assert os.path.isfile(tags_file), "The tags should have been written to the temporary file"
+
+        # Run the teardown, which is everything after the fixture's yield
+        with pytest.raises(StopIteration):
+            next(fixture)
+
+    assert assetservice_module._USER_TAGS is None, \
+        "The fixture left user tags loaded, so later tests would see the temporary store"
+    assert assetservice_module._ALL_TAGS_CACHE is None, \
+        "The fixture left the all-tags cache populated, so later tests would see a stale tag list"
