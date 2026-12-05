@@ -543,8 +543,11 @@ class AssetService:
         _ALL_TAGS_CACHE = None
 
     @staticmethod
-    def clear_asset_list_cache() -> None:
-        """Clear the cached asset list for all subdirectories."""
+    def invalidate_tag_caches() -> None:
+        """Empty the tag caches, so that they are recomputed on next request. This drops the loaded
+        user tags (_USER_TAGS), which are then re-read from user_tags.json, and the combined list of
+        all known tags (_ALL_TAGS_CACHE). The cached asset lists themselves are left untouched, so
+        file tags are not re-extracted. Use update_all_asset_lists() to rescan the asset libraries."""
         global _USER_TAGS
         _USER_TAGS = None
         global _ALL_TAGS_CACHE
