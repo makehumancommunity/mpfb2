@@ -1,9 +1,12 @@
 {
     "bones": {
         "mixamorig:Head": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
-                    0.00121,
+                    0.0,
                     -0.02185,
                     1.5301
                 ],
@@ -14,40 +17,6 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Neck",
             "rigify": {},
             "roll": 0.0,
@@ -68,9 +37,12 @@
             "use_local_location": true
         },
         "mixamorig:Hips": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
-                    -0.00032,
+                    0.0,
                     -0.01717,
                     0.96245
                 ],
@@ -81,46 +53,12 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "",
             "rigify": {},
-            "roll": -0.00047,
+            "roll": 0.0,
             "tail": {
                 "default_position": [
-                    1e-05,
+                    0.0,
                     -0.02294,
                     1.06748
                 ],
@@ -135,6 +73,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftArm": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-shoulder",
                 "default_position": [
@@ -145,40 +86,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftShoulder",
             "rigify": {},
             "roll": 3.11726,
@@ -196,6 +103,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftFoot": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-ankle",
                 "default_position": [
@@ -206,40 +116,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftLeg",
             "rigify": {},
             "roll": 3.65268,
@@ -257,6 +133,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftForeArm": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-elbow",
                 "default_position": [
@@ -267,40 +146,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftArm",
             "rigify": {},
             "roll": 3.11001,
@@ -318,6 +163,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHand": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-hand",
                 "default_position": [
@@ -328,40 +176,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftForeArm",
             "rigify": {},
             "roll": -2.98608,
@@ -382,6 +196,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandIndex1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-2-1",
                 "default_position": [
@@ -392,40 +209,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHand",
             "rigify": {},
             "roll": 3.14157,
@@ -443,6 +226,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandIndex2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-2-2",
                 "default_position": [
@@ -453,40 +239,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandIndex1",
             "rigify": {},
             "roll": -3.14158,
@@ -504,6 +256,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandIndex3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-2-3",
                 "default_position": [
@@ -514,40 +269,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandIndex2",
             "rigify": {},
             "roll": -3.14154,
@@ -565,6 +286,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandMiddle1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-3-1",
                 "default_position": [
@@ -575,40 +299,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHand",
             "rigify": {},
             "roll": -3.14135,
@@ -626,6 +316,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandMiddle2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-3-2",
                 "default_position": [
@@ -636,40 +329,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandMiddle1",
             "rigify": {},
             "roll": -3.14131,
@@ -687,6 +346,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandMiddle3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-3-3",
                 "default_position": [
@@ -697,40 +359,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandMiddle2",
             "rigify": {},
             "roll": -3.14131,
@@ -748,6 +376,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandPinky1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-5-1",
                 "default_position": [
@@ -758,40 +389,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHand",
             "rigify": {},
             "roll": 3.14088,
@@ -809,6 +406,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandPinky2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-5-2",
                 "default_position": [
@@ -819,40 +419,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandPinky1",
             "rigify": {},
             "roll": 3.14088,
@@ -870,6 +436,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandPinky3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-5-3",
                 "default_position": [
@@ -880,40 +449,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandPinky2",
             "rigify": {},
             "roll": 3.14087,
@@ -931,6 +466,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandRing1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-4-1",
                 "default_position": [
@@ -941,40 +479,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHand",
             "rigify": {},
             "roll": 3.13944,
@@ -992,6 +496,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandRing2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-4-2",
                 "default_position": [
@@ -1002,40 +509,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandRing1",
             "rigify": {},
             "roll": 3.13942,
@@ -1053,6 +526,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandRing3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-4-3",
                 "default_position": [
@@ -1063,40 +539,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandRing2",
             "rigify": {},
             "roll": 3.1394,
@@ -1114,6 +556,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandThumb1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-1-1",
                 "default_position": [
@@ -1124,40 +569,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHand",
             "rigify": {},
             "roll": -1.71168,
@@ -1175,6 +586,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandThumb2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-1-2",
                 "default_position": [
@@ -1185,40 +599,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandThumb1",
             "rigify": {},
             "roll": -2.4239,
@@ -1236,6 +616,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftHandThumb3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-finger-1-3",
                 "default_position": [
@@ -1246,40 +629,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftHandThumb2",
             "rigify": {},
             "roll": -2.50465,
@@ -1297,6 +646,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftLeg": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-knee",
                 "default_position": [
@@ -1307,40 +659,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftUpLeg",
             "rigify": {},
             "roll": -3.10987,
@@ -1358,6 +676,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftShoulder": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
                     0.05742,
@@ -1371,40 +692,6 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Spine2",
             "rigify": {},
             "roll": -2.92643,
@@ -1422,6 +709,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftToeBase": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-toe-2-1",
                 "default_position": [
@@ -1432,40 +722,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:LeftFoot",
             "rigify": {},
             "roll": -0.33357,
@@ -1483,6 +739,9 @@
             "use_local_location": true
         },
         "mixamorig:LeftUpLeg": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-l-upper-leg",
                 "default_position": [
@@ -1493,40 +752,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Hips",
             "rigify": {},
             "roll": 3.12481,
@@ -1544,6 +769,9 @@
             "use_local_location": true
         },
         "mixamorig:Neck": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-neck",
                 "default_position": [
@@ -1554,46 +782,12 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Spine2",
             "rigify": {},
             "roll": 0.0,
             "tail": {
                 "default_position": [
-                    -1e-05,
+                    0.0,
                     -0.00036,
                     1.53584
                 ],
@@ -1608,6 +802,9 @@
             "use_local_location": true
         },
         "mixamorig:RightArm": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-shoulder",
                 "default_position": [
@@ -1618,40 +815,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightShoulder",
             "rigify": {},
             "roll": -3.12173,
@@ -1669,6 +832,9 @@
             "use_local_location": true
         },
         "mixamorig:RightFoot": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-ankle",
                 "default_position": [
@@ -1679,43 +845,9 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightLeg",
             "rigify": {},
-            "roll": -4.04193,
+            "roll": -3.65268,
             "tail": {
                 "cube_name": "joint-r-toe-2-1",
                 "default_position": [
@@ -1730,6 +862,9 @@
             "use_local_location": true
         },
         "mixamorig:RightForeArm": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-elbow",
                 "default_position": [
@@ -1740,40 +875,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightArm",
             "rigify": {},
             "roll": -3.112,
@@ -1791,6 +892,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHand": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-hand",
                 "default_position": [
@@ -1801,40 +905,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightForeArm",
             "rigify": {},
             "roll": 3.11954,
@@ -1855,6 +925,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandIndex1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-2-1",
                 "default_position": [
@@ -1865,40 +938,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHand",
             "rigify": {},
             "roll": -3.14105,
@@ -1916,6 +955,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandIndex2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-2-2",
                 "default_position": [
@@ -1926,40 +968,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandIndex1",
             "rigify": {},
             "roll": -3.14116,
@@ -1977,6 +985,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandIndex3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-2-3",
                 "default_position": [
@@ -1987,40 +998,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandIndex2",
             "rigify": {},
             "roll": -3.14101,
@@ -2038,6 +1015,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandMiddle1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-3-1",
                 "default_position": [
@@ -2048,40 +1028,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHand",
             "rigify": {},
             "roll": -3.14035,
@@ -2099,6 +1045,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandMiddle2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-3-2",
                 "default_position": [
@@ -2109,40 +1058,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandMiddle1",
             "rigify": {},
             "roll": -3.14037,
@@ -2160,6 +1075,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandMiddle3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-3-3",
                 "default_position": [
@@ -2170,40 +1088,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandMiddle2",
             "rigify": {},
             "roll": -3.14039,
@@ -2221,6 +1105,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandPinky1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-5-1",
                 "default_position": [
@@ -2231,40 +1118,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHand",
             "rigify": {},
             "roll": -3.14079,
@@ -2282,6 +1135,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandPinky2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-5-2",
                 "default_position": [
@@ -2292,40 +1148,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandPinky1",
             "rigify": {},
             "roll": -3.14079,
@@ -2343,6 +1165,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandPinky3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-5-3",
                 "default_position": [
@@ -2353,40 +1178,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandPinky2",
             "rigify": {},
             "roll": -3.1408,
@@ -2404,6 +1195,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandRing1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-4-1",
                 "default_position": [
@@ -2414,40 +1208,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHand",
             "rigify": {},
             "roll": 3.14115,
@@ -2465,6 +1225,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandRing2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-4-2",
                 "default_position": [
@@ -2475,40 +1238,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandRing1",
             "rigify": {},
             "roll": 3.14102,
@@ -2526,6 +1255,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandRing3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-4-3",
                 "default_position": [
@@ -2536,40 +1268,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandRing2",
             "rigify": {},
             "roll": 3.14107,
@@ -2587,6 +1285,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandThumb1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-1-1",
                 "default_position": [
@@ -2597,40 +1298,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHand",
             "rigify": {},
             "roll": 1.83499,
@@ -2648,6 +1315,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandThumb2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-1-2",
                 "default_position": [
@@ -2658,40 +1328,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandThumb1",
             "rigify": {},
             "roll": 2.25741,
@@ -2709,6 +1345,9 @@
             "use_local_location": true
         },
         "mixamorig:RightHandThumb3": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-finger-1-3",
                 "default_position": [
@@ -2719,40 +1358,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightHandThumb2",
             "rigify": {},
             "roll": 2.29892,
@@ -2770,6 +1375,9 @@
             "use_local_location": true
         },
         "mixamorig:RightLeg": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-knee",
                 "default_position": [
@@ -2780,40 +1388,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightUpLeg",
             "rigify": {},
             "roll": 3.10988,
@@ -2831,6 +1405,9 @@
             "use_local_location": true
         },
         "mixamorig:RightShoulder": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
                     -0.05931,
@@ -2844,40 +1421,6 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Spine2",
             "rigify": {},
             "roll": 2.92126,
@@ -2895,6 +1438,9 @@
             "use_local_location": true
         },
         "mixamorig:RightToeBase": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-toe-2-1",
                 "default_position": [
@@ -2905,43 +1451,9 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:RightFoot",
             "rigify": {},
-            "roll": -2.99366,
+            "roll": 0.33357,
             "tail": {
                 "cube_name": "joint-r-toe-2-4",
                 "default_position": [
@@ -2956,6 +1468,9 @@
             "use_local_location": true
         },
         "mixamorig:RightUpLeg": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-r-upper-leg",
                 "default_position": [
@@ -2966,40 +1481,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Hips",
             "rigify": {},
             "roll": -3.12478,
@@ -3017,9 +1498,12 @@
             "use_local_location": true
         },
         "mixamorig:Spine": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
-                    1e-05,
+                    0.0,
                     -0.02294,
                     1.06748
                 ],
@@ -3030,43 +1514,9 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Hips",
             "rigify": {},
-            "roll": -0.00372,
+            "roll": 0.0,
             "tail": {
                 "default_position": [
                     0.0,
@@ -3084,6 +1534,9 @@
             "use_local_location": true
         },
         "mixamorig:Spine1": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "default_position": [
                     0.0,
@@ -3097,40 +1550,6 @@
                 ]
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Spine",
             "rigify": {},
             "roll": 0.0,
@@ -3148,6 +1567,9 @@
             "use_local_location": true
         },
         "mixamorig:Spine2": {
+            "collections": [
+                "Bones"
+            ],
             "head": {
                 "cube_name": "joint-spine-1",
                 "default_position": [
@@ -3158,40 +1580,6 @@
                 "strategy": "CUBE"
             },
             "inherit_scale": "FULL",
-            "layers": [
-                true,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false,
-                false
-            ],
             "parent": "mixamorig:Spine1",
             "rigify": {},
             "roll": 0.0,
@@ -3209,6 +1597,9 @@
             "use_local_location": true
         }
     },
+    "collections": [
+        "Bones"
+    ],
     "is_subrig": false,
     "scale_factor": 0.10000000149011612,
     "version": 100
