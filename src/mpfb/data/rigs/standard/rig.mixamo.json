@@ -847,7 +847,7 @@
             "inherit_scale": "FULL",
             "parent": "mixamorig:RightLeg",
             "rigify": {},
-            "roll": -4.04193,
+            "roll": -3.65268,
             "tail": {
                 "cube_name": "joint-r-toe-2-1",
                 "default_position": [
@@ -1453,7 +1453,7 @@
             "inherit_scale": "FULL",
             "parent": "mixamorig:RightFoot",
             "rigify": {},
-            "roll": -2.99366,
+            "roll": 0.33357,
             "tail": {
                 "cube_name": "joint-r-toe-2-4",
                 "default_position": [
