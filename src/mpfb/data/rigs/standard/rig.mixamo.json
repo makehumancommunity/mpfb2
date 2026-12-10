@@ -6,7 +6,7 @@
             ],
             "head": {
                 "default_position": [
-                    0.00121,
+                    0.0,
                     -0.02185,
                     1.5301
                 ],
@@ -42,7 +42,7 @@
             ],
             "head": {
                 "default_position": [
-                    -0.00032,
+                    0.0,
                     -0.01717,
                     0.96245
                 ],
@@ -55,10 +55,10 @@
             "inherit_scale": "FULL",
             "parent": "",
             "rigify": {},
-            "roll": -0.00047,
+            "roll": 0.0,
             "tail": {
                 "default_position": [
-                    1e-05,
+                    0.0,
                     -0.02294,
                     1.06748
                 ],
@@ -787,7 +787,7 @@
             "roll": 0.0,
             "tail": {
                 "default_position": [
-                    -1e-05,
+                    0.0,
                     -0.00036,
                     1.53584
                 ],
@@ -1503,7 +1503,7 @@
             ],
             "head": {
                 "default_position": [
-                    1e-05,
+                    0.0,
                     -0.02294,
                     1.06748
                 ],
@@ -1516,7 +1516,7 @@
             "inherit_scale": "FULL",
             "parent": "mixamorig:Hips",
             "rigify": {},
-            "roll": -0.00372,
+            "roll": 0.0,
             "tail": {
                 "default_position": [
                     0.0,
