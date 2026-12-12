@@ -18,8 +18,16 @@ ASSET_SETTINGS_PROPERTIES = SceneConfigSet.from_definitions_in_json_directory(AS
 _CURRENT_SECOND_ROOT = None
 
 ASSET_PACK_STATUS = {
-    "status": None
+    "status": None,
+    "mh2_duplicate_of": None,
+    "mh2_skipped_types": []
     }
+"""What the last asset pack install left for Library Settings to explain.
+
+"status" holds a failure code from AssetService.install_asset_pack_zip(), or None when the last
+install did not fail. The two mh2_ keys are not failures: they carry what a converted MakeHuman 2
+pack cost the user, which is worth saying even though the install succeeded. They are drawn as
+notices rather than under the "FOUND ERROR" heading."""
 
 class MPFB_PT_Asset_Settings_Panel(Abstract_Panel):
     """Settings for loading asset files."""
@@ -94,6 +102,40 @@ class MPFB_PT_Asset_Settings_Panel(Abstract_Panel):
                 box.label(text="This makes it unlikely")
                 box.label(text="that it is a valid")
                 box.label(text="asset pack.")
+            if ASSET_PACK_STATUS["status"] == "MH2_BAD_MANIFEST":
+                box.label(text="This looks like a")
+                box.label(text="MakeHuman 2 asset pack,")
+                box.label(text="but its manifest.json")
+                box.label(text="could not be read.")
+                box.label(text="Nothing was installed.")
+            if ASSET_PACK_STATUS["status"] == "MH2_NOTHING_USABLE":
+                box.label(text="This MakeHuman 2 asset")
+                box.label(text="pack contains nothing")
+                box.label(text="MPFB can use. Expressions")
+                box.label(text="and saved models are in")
+                box.label(text="formats MPFB does not")
+                box.label(text="share. Nothing was")
+                box.label(text="installed.")
+            if ASSET_PACK_STATUS["status"] == "MH2_UNSAFE_PATH":
+                box.label(text="This MakeHuman 2 asset")
+                box.label(text="pack holds a file name")
+                box.label(text="which would be written")
+                box.label(text="outside the asset")
+                box.label(text="directory. It was")
+                box.label(text="refused and nothing")
+                box.label(text="was installed.")
+            if ASSET_PACK_STATUS["status"].startswith("MH2_ERROR"):
+                box.label(text="An error occurred while")
+                box.label(text="converting the MakeHuman 2")
+                box.label(text="asset pack to the layout")
+                box.label(text="MPFB uses.")
+            if ASSET_PACK_STATUS["status"] == "MH2":
+                box.label(text="This is a MakeHuman 2")
+                box.label(text="asset pack. It is")
+                box.label(text="converted on install,")
+                box.label(text="unless the check mode")
+                box.label(text="above is set to install")
+                box.label(text="the zip verbatim.")
             if "INVALID_ZIP" in ASSET_PACK_STATUS["status"]:
                 box.label(text="Broken zip file was not")
                 box.label(text="possible to open.")
@@ -113,8 +155,41 @@ class MPFB_PT_Asset_Settings_Panel(Abstract_Panel):
                 box.label(text="zip into the user data")
                 box.label(text="directory. It may be full")
                 box.label(text="or not writable.")
+        self._mh2_notices(box)
         box.operator("mpfb.load_pack")
         box.operator("mpfb.install_target")
+
+    def _mh2_notices(self, box):
+        """Explain what a converted MakeHuman 2 pack cost the user, when the last install was one.
+
+        These are not errors. A pack whose models/ was dropped has installed successfully, and a
+        pack duplicating an installed one has installed exactly what the user asked for -- but in
+        both cases the consequence is invisible in the asset library itself, so it is said here.
+        """
+        duplicate_of = ASSET_PACK_STATUS.get("mh2_duplicate_of")
+        skipped_types = ASSET_PACK_STATUS.get("mh2_skipped_types")
+
+        if duplicate_of:
+            box.label(text="NOTE: DUPLICATE PACK")
+            box.label(text="The MakeHuman 2 pack was")
+            box.label(text="converted and installed,")
+            box.label(text="but every asset in it is")
+            box.label(text="already provided by the")
+            box.label(text="installed pack")
+            box.label(text=str(duplicate_of))
+            box.label(text="The library will now hold")
+            box.label(text="near-duplicate entries")
+            box.label(text="for all of them.")
+
+        if skipped_types:
+            box.label(text="NOTE: SKIPPED ASSET TYPES")
+            box.label(text="The MakeHuman 2 pack held")
+            box.label(text="asset types MPFB has no")
+            box.label(text="destination for. The rest")
+            box.label(text="of the pack installed.")
+            box.label(text="Left out:")
+            for skipped in skipped_types:
+                box.label(text="  " + str(skipped))
 
     def draw(self, context):
         _LOG.enter()

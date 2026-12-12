@@ -84,7 +84,7 @@ Declared in `mhmatkeytypes.py`. Every value an `MhMatKey` subclass can parse out
 |------|------|-------------|
 | `MHMAT_KEY_GROUPS` | `list[str]` | Ordered category names: `"Metadata"`, `"Color"`, `"Texture"`, `"Intensity"`, `"SSS"`, `"Various"` |
 | `MHMAT_KEYS` | `list[MhMatKey]` | Full ordered catalog of key instances, one per MHMAT key name |
-| `MHMAT_ALIAS` | `dict[str, str]` | Legacy/alternative name → canonical name (e.g. `"albedoTexture"` → `"diffuseTexture"`) |
+| `MHMAT_ALIAS` | `dict[str, str]` | Legacy/alternative name → canonical name (e.g. `"albedoTexture"` → `"diffuseTexture"`). Mostly texture keys, but not restricted to them: `"metallicFactor"` → `"metallic"` and `"roughnessFactor"` → `"roughness"` are scalars |
 | `MHMAT_NAME_TO_KEY` | `dict[str, MhMatKey]` | Lowercase key name → key instance for O(1) lookup during parsing |
 | `MHMAT_SHADER_KEYS` | `list[MhMatKey]` | Separate list of shader-related key instances (`shader`, `shaderParam litsphereTexture`, `shaderConfig *`). **Nothing in MPFB imports it.** `MhMaterial` does not parse `shader` or `shaderConfig` lines at all and handles `shaderParam` through `MHMAT_KEYS`, so the list is a record of which shader lines the format defines rather than something the parser consults |
 
@@ -101,13 +101,48 @@ Declared in `mhmatkeytypes.py`. Every value an `MhMatKey` subclass can parse out
 
 `MHMAT_KEY_GROUPS` deliberately omits the `"Shader"`/`"Shaders"` group the shader classes use, because no key in `MHMAT_KEYS` carries it — so `as_mhmat` never opens a section for one.
 
+### The alias table
+
+`MHMAT_ALIAS` in full, in the order it is declared:
+
+| Alias | Canonical key | Why |
+|-------|---------------|-----|
+| `diffusemapTexture` | `diffuseTexture` | alternative spelling |
+| `bumpTexture` | `bumpmapTexture` | alternative spelling |
+| `albedoTexture` | `diffuseTexture` | PBR vocabulary for the base colour map |
+| `albedoMapTexture` | `diffuseTexture` | as above |
+| `basecolorTexture` | `diffuseTexture` | as above |
+| `basecolorMapTexture` | `diffuseTexture` | as above |
+| `opacityTexture` | `opacitymapTexture` | alternative spelling |
+| `opacityMapTexture` | `opacitymapTexture` | alternative spelling |
+| `emissiveTexture` | `emissionColorMapTexture` | alternative spelling |
+| `emissionTexture` | `emissionColorMapTexture` | alternative spelling |
+| `sssTexture` | `subsurfaceColorMapTexture` | abbreviation |
+| `sssMapTexture` | `subsurfaceColorMapTexture` | abbreviation |
+| `metallicFactor` | `metallic` | the scalar PBR name MakeHuman 2 writes |
+| `roughnessFactor` | `roughness` | the scalar PBR name MakeHuman 2 writes |
+
+The last two are the reason the table is not described as a texture alias table any more. They are
+`MhMatFloatKey` values in the `Various` group rather than textures, and they exist so that a material
+from a [MakeHuman 2 asset pack](../../fileformats/mh2_asset_pack.md) is read as its author set it up:
+MH2 writes `metallicFactor`, `roughnessFactor` and `shader pbr`, and `MhMaterial` drops a key it does
+not recognise with a `Not a valid key` warning, so without the aliases the author's two values are
+lost rather than merely unused.
+
+What the aliases buy is that the values are kept rather than dropped: `get_value("metallic")`
+returns 1.0 for an MH2 material, the key survives a round trip through `as_mhmat()` under its
+canonical name, and the log no longer complains. From there
+[`MakeSkinMaterial.apply_node_tree()`](makeskinmaterial.md) substitutes both into the `makeskin` node
+tree, so the asset renders as its author set it up. The two halves are separate: without the alias
+the value never enters the material, and without the substitution it never leaves it.
+
 ### `parse_alias(texture_name)`
 
 Map a legacy or alternative key name to its canonical form.
 
 | Argument | Type | Description |
 |----------|------|-------------|
-| `texture_name` | `str` | Key name to look up (case-insensitive) |
+| `texture_name` | `str` | Key name to look up (case-insensitive). Any MHMAT key name, texture or not — the argument is named for the texture keys which made up the whole table at first |
 
 **Returns:** `str` — the canonical key name if an alias exists; otherwise the original `texture_name` unchanged.
 

@@ -59,9 +59,12 @@ Backslashes are normalized to forward slashes during parsing.
 - subsurfaceColorMapTexture `<filename>` - Sub-surface scattering color map
 - subsurfaceStrengthMapTexture `<filename>` - Sub-surface scattering strength map
 
-#### Texture Key Aliases
+#### Key Aliases
 
-Several alternative key names are accepted and mapped to canonical names:
+Several alternative key names are accepted and mapped to canonical names. Most are texture keys, which is
+why the table used to be called "Texture Key Aliases", but it is not restricted to those: `metallicFactor`
+and `roughnessFactor` are scalars, not textures. The parser rewrites the name before looking it up, so an
+alias is read exactly as its canonical key and is written back out under the canonical name.
 
 | Alias | Canonical Key |
 |-------|---------------|
@@ -77,6 +80,20 @@ Several alternative key names are accepted and mapped to canonical names:
 | emissionTexture | emissionColorMapTexture |
 | sssTexture | subsurfaceColorMapTexture |
 | sssMapTexture | subsurfaceColorMapTexture |
+| metallicFactor | metallic |
+| roughnessFactor | roughness |
+
+The last two are the scalar PBR names MakeHuman 2 writes, alongside `shader pbr`. Without the aliases
+both lines are dropped as unrecognised keys with a `Not a valid key` warning, so the values an MH2
+author set are lost from the material altogether. With them the values are kept under the canonical
+names, are readable through `get_value("metallic")` and `get_value("roughness")`, and are written back
+out under the canonical names.
+
+Both values reach the shader: `MakeSkinMaterial.apply_node_tree()` substitutes them into the
+`makeskin` node tree as the Principled BSDF's `Metallic` and `Roughness`. A material which says
+nothing about either gets 0.0 and 0.7, which are the defaults listed below. Where a
+`metallicmapTexture` or `roughnessmapTexture` is supplied the socket is linked to that texture
+instead, and the scalar is not what shows.
 
 ### Intensities
 

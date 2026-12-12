@@ -160,6 +160,38 @@ class MhMaterial:
 
         return None
 
+    def get_numeric_value(self, mhmat_key_name: str, default: float) -> float:
+        """Return a numeric key's value, counting zero as a value rather than as absence.
+
+        get_value() reports a key whose value is falsy as absent. That is harmless for a texture
+        path, where the empty string and "not given" mean the same thing, but it is wrong for a
+        number: "metallic 0" and "roughness 0" are things a material says about itself, and a
+        caller which has to fill in a default for silence would otherwise override them. This is
+        the reading to use wherever a float is wanted and silence has a meaningful default.
+
+        Args:
+            mhmat_key_name (str): The key to read, in any case.
+            default (float): What to return when the material says nothing about the key, or says
+                something which is not a number.
+
+        Returns:
+            float: The value the material gives for the key, or the default.
+        """
+        requested_name = str(mhmat_key_name).lower().strip()
+        for key, value in self._settings.items():
+            if str(key).lower().strip() != requested_name:
+                continue
+            if isinstance(value, bool) or value is None:
+                # A bool is an int to python, but no numeric MHMAT key is written as true/false,
+                # so a bool here means the material used the name for something else entirely.
+                break
+            try:
+                return float(value)
+            except (TypeError, ValueError):
+                _LOG.warn("Numeric key did not hold a number", (mhmat_key_name, value))
+                break
+        return float(default)
+
     def as_mhmat(self) -> str:
         """Serialise this material to the text of an MHMAT file."""
         mat = "# This is a material for MakeHuman or MPFB\n"

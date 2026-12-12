@@ -8,7 +8,7 @@ See the [MHMAT file format reference](../../fileformats/mhmat.md) and [Material 
 
 ### Import direction (MHMAT → Blender)
 
-`apply_node_tree` loads the `makeskin.json` node-tree template from the MPFB data directory, substitutes `$variable` placeholders with texture paths and colour values derived from the current MHMAT settings, and applies the resulting node tree to a Blender material using `NodeService`.
+`apply_node_tree` loads the `makeskin.json` node-tree template from the MPFB data directory, substitutes `$variable` placeholders with texture paths, colour values and the two scalar PBR values derived from the current MHMAT settings, and applies the resulting node tree to a Blender material using `NodeService`.
 
 ### Export direction (Blender → MHMAT)
 
@@ -58,7 +58,8 @@ Inherited from [`MhMaterial`](mhmaterial.md): `_settings`, `_shader_config`, `li
 
 | Name | Definition | What it is |
 |------|------------|------------|
-| `TemplateValues` | `dict[str, str]` | The substitution dict for `makeskin.json`. Every value is a string, because each one is spliced into the JSON source in place of a `"$key"` placeholder before the document is parsed — so a boolean is the text `"true"` or `"false"`, a colour is the text of a JSON array, and a file name carries its own quotes |
+| `TemplateValues` | `dict[str, str]` | The substitution dict for `makeskin.json`. Every value is a string, because each one is spliced into the JSON source in place of a `"$key"` placeholder before the document is parsed — so a boolean is the text `"true"` or `"false"`, a colour is the text of a JSON array, a number is the text of a JSON number, and a file name carries its own quotes |
+| `_SCALAR_KEYS` | `dict[str, float]` | The scalar MHMAT keys the template leaves as placeholders, each with the value to use when the material is silent about it: `metallic` 0.0 and `roughness` 0.7. Each default is the literal the template carried before the placeholder replaced it, which is also MHMAT's own default for that key, so a material which says nothing builds exactly the node tree it did before. `ior` is of the same family and is still a literal `1.45` in the template |
 
 ---
 
@@ -66,7 +67,19 @@ Inherited from [`MhMaterial`](mhmaterial.md): `_settings`, `_shader_config`, `li
 
 Apply the `makeskin.json` node-tree template to a Blender material.
 
-If `template_values` is `None`, the method builds the dict automatically by scanning `self._settings` for each texture type (diffuse, normal map, bump map, AO, roughness map, metallic map, etc.) and colour values. Placeholders of the form `"$key"` in the JSON template are replaced with the computed values before the JSON is parsed.
+If `template_values` is `None`, the method builds the dict automatically by scanning `self._settings` for each texture type (diffuse, normal map, bump map, AO, roughness map, metallic map, etc.). Placeholders of the form `"$key"` in the JSON template are replaced with the computed values before the JSON is parsed.
+
+`diffuseColor` and the `_SCALAR_KEYS` entries are filled in **outside** that branch, for any key the
+caller's own dict does not already carry. That is deliberate:
+`create_makeskin_template_material()` passes a `template_values` of its own holding only the
+`has_<part>` flags and `<part>_filename` entries, and every placeholder in the template has to be
+substituted or the JSON does not parse. The scalars are read with
+[`get_numeric_value()`](mhmaterial.md) rather than `get_value()`, so that a material asking for
+`roughness 0` gets 0 instead of the 0.7 default.
+
+Where a `metallicmapTexture` or `roughnessmapTexture` is supplied, the template creates that texture
+node and links it to the matching Principled BSDF socket. The scalar is still substituted, but a
+linked socket's default value is not what renders.
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|

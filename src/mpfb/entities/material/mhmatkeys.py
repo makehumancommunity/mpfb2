@@ -91,7 +91,12 @@ MHMAT_KEYS.append(MhMatBooleanKey("autoBlendSkin", None, 'Various'))
 # ALIASES
 
 MHMAT_ALIAS: dict[str, str] = {}
-"""Legacy or alternative key name to the canonical name parse_alias() rewrites it to."""
+"""Legacy or alternative key name to the canonical name parse_alias() rewrites it to.
+
+Most entries are texture keys, but the table is not restricted to those: "metallicFactor" and
+"roughnessFactor" are the scalar PBR names MakeHuman 2 writes, and without them an MH2 material
+would install and then render non-metallic at the wrong roughness, since MhMaterial drops a key it
+does not recognise."""
 MHMAT_ALIAS["diffusemapTexture"] = "diffuseTexture"
 MHMAT_ALIAS["bumpTexture"] = "bumpmapTexture"
 MHMAT_ALIAS["albedoTexture"] = "diffuseTexture"
@@ -104,9 +109,14 @@ MHMAT_ALIAS["emissiveTexture"] = "emissionColorMapTexture"
 MHMAT_ALIAS["emissionTexture"] = "emissionColorMapTexture"
 MHMAT_ALIAS["sssTexture"] = "subsurfaceColorMapTexture"
 MHMAT_ALIAS["sssMapTexture"] = "subsurfaceColorMapTexture"
+MHMAT_ALIAS["metallicFactor"] = "metallic"
+MHMAT_ALIAS["roughnessFactor"] = "roughness"
 
 def parse_alias(texture_name: str) -> str:
-    """Return the canonical name for a key name, or the name unchanged if it is not an alias."""
+    """Return the canonical name for a key name, or the name unchanged if it is not an alias.
+
+    The argument is named for the texture keys which made up the whole table at first. It takes any
+    MHMAT key name, texture or not."""
     for key in MHMAT_ALIAS.keys():
         name = str(key).lower()
         if str(texture_name).lower() == name:

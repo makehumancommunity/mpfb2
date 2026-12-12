@@ -18,6 +18,17 @@ _LOG = LogService.get_logger("assetlibrary.loadpack")
 _MISSING_FILE_STATUS = "INVALID_ZIP: File does not exist"
 
 
+def _new_mh2_tally():
+    """Return an empty tally of what the MakeHuman 2 conversions in a batch amounted to.
+
+    The three counts live in one dict rather than as three attributes of the operator because they
+    are read and reported together, and because nothing else about a batch is MH2-specific. It is a
+    module-level function rather than a method so that the unit tests, which borrow the operator's
+    methods onto a plain stand-in for "self", do not have to borrow this one as well.
+    """
+    return {"converted": 0, "skipped_types": [], "duplicates": []}
+
+
 class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
     """Install one or more asset packs from ZIP files. You can find more asset packs to download
     by clicking the asset packs button under "system and resources" -> "web resources"
@@ -36,6 +47,7 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
         self._asset_pack_status = None
         self._fixed_count = 0
         self._pack_count = 0
+        self._mh2 = _new_mh2_tally()
 
     def get_logger(self):
         return _LOG
@@ -73,8 +85,11 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
         self._check_zip_mode = ctx.check_zip
         self._asset_pack_status = ASSET_PACK_STATUS
         self._asset_pack_status["status"] = None
+        self._asset_pack_status["mh2_duplicate_of"] = None
+        self._asset_pack_status["mh2_skipped_types"] = []
         self._fixed_count = 0
         self._pack_count = len(filepaths)
+        self._mh2 = _new_mh2_tally()
 
         return self.run_batch(context, filepaths, "Installing asset packs")
 
@@ -87,7 +102,7 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
         filename = os.path.basename(item)
         _LOG.info(f"Installing asset pack ({index + 1}/{self._pack_count}): {filename}")
 
-        installed, error_status, was_fixed = AssetService.install_asset_pack_zip(item, self._data_dir, self._check_zip_mode)
+        installed, error_status, was_fixed, details = AssetService.install_asset_pack_zip(item, self._data_dir, self._check_zip_mode)
         if not installed:
             status = error_status or "UNKNOWN"
             # Library Settings explains one status at a time, so a mixed batch leaves the last
@@ -97,6 +112,24 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
 
         if was_fixed:
             self._fixed_count = self._fixed_count + 1
+
+        if details["converted"]:
+            self._mh2["converted"] = self._mh2["converted"] + 1
+            for skipped in details["skipped_types"]:
+                if skipped not in self._mh2["skipped_types"]:
+                    self._mh2["skipped_types"].append(skipped)
+            if details["duplicate_of"]:
+                self._mh2["duplicates"].append((filename, details["duplicate_of"]))
+
+            # Converting a pack is not a failure, so these go into their own keys rather than into
+            # "status", which Library Settings draws under a "FOUND ERROR" heading. As with a
+            # failure, the panel has room for one pack's worth, and a mixed batch leaves the last
+            # one there.
+            if self._mh2["skipped_types"]:
+                self._asset_pack_status["mh2_skipped_types"] = list(self._mh2["skipped_types"])
+            if self._mh2["duplicates"]:
+                self._asset_pack_status["mh2_duplicate_of"] = self._mh2["duplicates"][-1][1]
+
         return None
 
     def batch_finished(self, context, cancelled, succeeded, failures):
@@ -117,15 +150,32 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
             return
 
         if not failures:
-            self.report({'INFO'}, f"Installed {succeeded} asset pack(s). If they are not visible, then restart Blender.")
+            self.report({'INFO'}, f"Installed {succeeded} asset pack(s).{self._conversion_note()} If they are not visible, then restart Blender.")
         elif succeeded > 0:
             failed_names = ", ".join(os.path.basename(item) for item, _ in failures)
             self.report(
                 {'WARNING'},
-                f"Installed {succeeded} of {total} asset pack(s). Failed ({len(failures)}): {failed_names}. See Library Settings."
+                f"Installed {succeeded} of {total} asset pack(s).{self._conversion_note()}"
+                f" Failed ({len(failures)}): {failed_names}. See Library Settings."
             )
         else:
             self.report({'WARNING'}, f"Failed to install all {total} asset pack(s). See Library Settings.")
+
+    def _conversion_note(self):
+        """Describe what the MakeHuman 2 conversion did, as a fragment to append to a batch summary.
+
+        Empty when no pack in the batch was an MH2 one, so the wording for a selection of ordinary
+        MPFB packs is exactly what it was before MH2 packs could be installed at all.
+        """
+        if self._mh2["converted"] < 1:
+            return ""
+        note = f" Converted {self._mh2['converted']} from the MakeHuman 2 layout."
+        if self._mh2["skipped_types"]:
+            note = note + f" Skipped asset types MPFB cannot use: {', '.join(self._mh2['skipped_types'])}."
+        if self._mh2["duplicates"]:
+            duplicated = ", ".join(sorted({pack for _, pack in self._mh2["duplicates"]}))
+            note = note + f" Warning: already provided by the installed pack(s) {duplicated}, so the library now holds near-duplicate entries."
+        return note
 
     def _report_single(self, failures):
         """Report a single-file selection, whose messages predate multi-file support."""
@@ -135,8 +185,27 @@ class MPFB_OT_Load_Pack_Operator(MpfbOperator, ImportHelper):
                 self.report({'ERROR'}, f"File does not exist: {os.path.basename(item)}")
             elif status.startswith("FIX_ERROR") or status == "FIX_FAILED":
                 self.report({'WARNING'}, "Failed to fix zip, see text")
+            elif status == "MH2_NOTHING_USABLE":
+                self.report({'WARNING'}, "MakeHuman 2 pack holds nothing MPFB can use, see text")
+            elif status.startswith("MH2_"):
+                self.report({'WARNING'}, "Failed to convert MakeHuman 2 pack, see text")
             else:
                 self.report({'WARNING'}, "Bad zip file, see text")
+        elif self._mh2["converted"] > 0:
+            message = "MakeHuman 2 pack converted and installed."
+            if self._mh2["skipped_types"]:
+                message = message + f" Skipped asset types MPFB cannot use: {', '.join(self._mh2['skipped_types'])}."
+            if self._mh2["duplicates"]:
+                # A duplicate pack is installed rather than refused, since the user may have a
+                # reason to want it, but what it costs them has to be said rather than implied.
+                pack = self._mh2["duplicates"][0][1]
+                self.report(
+                    {'WARNING'},
+                    message + f" But every asset in it is already provided by '{pack}',"
+                    " so the library will now hold near-duplicate entries. See Library Settings."
+                )
+            else:
+                self.report({'INFO'}, message + " If not visible, restart Blender.")
         elif self._fixed_count > 0:
             self.report({'INFO'}, "Assets fixed and installed. If not visible, restart Blender.")
         else:

@@ -189,8 +189,8 @@
                     1.0
                 ],
                 "IOR": 1.45,
-                "Metallic": 0.0,
-                "Roughness": 0.699999988079071,
+                "Metallic": "$metallic",
+                "Roughness": "$roughness",
                 "Sheen Weight": 0.0,
                 "Sheen Tint": [1.0, 1.0, 1.0, 1.0],
                 "Specular Tint": [1.0, 1.0, 1.0, 1.0],
