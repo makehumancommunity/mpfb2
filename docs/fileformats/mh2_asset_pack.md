@@ -51,8 +51,7 @@ rewritten.
 
 ## manifest.json
 
-The manifest's only top-level key is `assets`, a list of entries. There is **no pack-level metadata at
-all** — no pack name, no version, no date.
+The manifest's only top-level key is `assets`, a list of entries. 
 
 ```json
 {
@@ -78,18 +77,20 @@ all** — no pack name, no version, no date.
 |-----|-------------|
 | `id` | The asset's identifier, which is also its directory name. Becomes the key in the generated pack json |
 | `name` | Display name |
-| `type` | The asset type **as the manifest claims it**. Unreliable — see below |
+| `type` | The asset type as the manifest claims it. Use directory name instead, see below |
 | `license` | Licence string, e.g. `CC0` |
 | `description` | Free text |
 | `author` | Author name |
 | `files` | Every file belonging to the asset, as a path relative to the zip's root |
 
-### The `type` field is unreliable; the directory is authoritative
+### Prefer the directory over The `type` field
 
-The published packs disagree with themselves. `hm08-anatomically_correct_skins` says `skin` while
+The published packs sometimes disagree with themselves. `hm08-anatomically_correct_skins` says `skin` while
 `hm08-mh_system` says `skins`; `hm08-mh_system_poses` says `animations` for assets sitting under
-`assets/poses/`; `hm08-CC0_targets-fantasy` says `target`. The directory under `assets/` is always right,
-so MPFB keys the conversion off it and reads the manifest only for the per-asset metadata.
+`assets/poses/`; `hm08-CC0_targets-fantasy` says `target`. 
+
+The directory under `assets/` is always right though, so MPFB keys the conversion off it and reads the manifest 
+only for the per-asset metadata.
 
 ## Type mapping
 
@@ -165,9 +166,7 @@ The 44 files in the CC0 archive hold three layouts, and only `hm08-*` is this on
 
 - **`legacy-*`** (24 files) put asset directories at the zip's root, sometimes below a bare type
   directory, plus a `manifest.json`. These are not installable in MPFB either, for a different reason,
-  and are not handled here: with no type directory the destination would have to come from the
-  unreliable manifest `type` field or be guessed from file extensions, and `.mhclo` is used by clothes,
-  hair and eyes alike.
+  and are not handled here yet.
 - **`common-*`** (3 files) hold floors, skyboxes and litspheres, which are MakeHuman 2 viewport concepts
   with no MPFB equivalent.
 
