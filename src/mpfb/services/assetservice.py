@@ -1,8 +1,8 @@
 """This module contains utility functions scanning asset repositories."""
 
-import os, bpy, json, zipfile, shutil, tempfile, typing
+import os, bpy, json, zipfile, shutil, tempfile, typing, re
 from pathlib import Path
-from typing import Any
+from typing import Any, TypedDict
 from bpy.utils.previews import ImagePreviewCollection
 from .logservice import LogService
 from .locationservice import LocationService
@@ -34,6 +34,42 @@ _ALL_TAGS_CACHE: list[str] | None = None
 
 # Persistent user-defined tags keyed by "<asset_subdir>/<fragment>". None means "not yet loaded".
 _USER_TAGS: dict[str, list[str]] | None = None
+
+MH2_ASSET_TYPE_MAP: dict[str, str] = {
+    "clothes": "clothes",
+    "eyebrows": "eyebrows",
+    "eyelashes": "eyelashes",
+    "eyes": "eyes",
+    "hair": "hair",
+    "poses": "poses",
+    "proxy": "proxymeshes",
+    "skins": "skins",
+    "target": "targets",
+    "teeth": "teeth",
+    "tongue": "tongue",
+    }
+"""The directory under a MakeHuman 2 pack's assets/ to the MPFB user data subdirectory it becomes.
+
+Derived from the complete inventory of the published hm08-* packs. The key is the directory name,
+which is the authoritative source for an asset's type: the manifest's own "type" field is
+demonstrably inconsistent across published packs ("skin" against assets/skins/, "animations"
+against assets/poses/), so nothing keys off it. Everything not in this table is skipped, which
+includes the two types MH2 ships that MPFB has no destination for -- see MH2_KNOWN_SKIPPED_TYPES."""
+
+MH2_KNOWN_SKIPPED_TYPES: list[str] = ["expressions", "models"]
+"""The MakeHuman 2 asset types which are skipped knowingly rather than for being unrecognised.
+
+MH2 expressions are .mhpose files keyed by MakeHuman bone-pose unit names, where MPFB expressions
+are JSON keyed by ARKit face units: translating between the two vocabularies needs a hand built
+correspondence table rather than a file move. MH2 models are saved characters in a format which is
+not MPFB's human preset. Neither is in MH2_ASSET_TYPE_MAP, so this list changes nothing about what
+is installed -- it only lets the UI say "MPFB cannot use these" rather than "unrecognised"."""
+
+MH2_PACK_METADATA_DATE = "2020-01-01"
+"""The date written into "created" and "changed" of a generated pack json.
+
+An MH2 manifest carries no dates, and the pack json format has both fields. A fixed value is used
+rather than the install date, so that converting the same pack twice gives the same file."""
 
 ASSET_LIBRARY_SECTIONS = [
         {
@@ -127,6 +163,204 @@ ASSET_LIBRARY_SECTIONS = [
             }
 
     ]
+
+
+class AssetPackInstallDetails(TypedDict):
+    """The fourth element of install_asset_pack_zip()'s return value.
+
+    Everything the caller needs in order to tell the user what happened beyond "it installed" or
+    "it did not". Every key is always present: a plain MPFB pack gets the all-quiet values from
+    new_asset_pack_install_details()."""
+
+    converted: bool
+    """True when the zip was a MakeHuman 2 pack which was converted to the MPFB layout on the way in."""
+
+    pack_name: str | None
+    """The name the generated packs/<name>.json was written under, or None if nothing was generated."""
+
+    skipped_types: list[str]
+    """The MH2 asset type directories which were left out, because MPFB has no destination for them."""
+
+    duplicate_of: str | None
+    """The installed pack which already provides every asset in this one, or None if there is none."""
+
+
+def new_asset_pack_install_details() -> AssetPackInstallDetails:
+    """Return the details dict for an install which converted nothing and skipped nothing."""
+    return AssetPackInstallDetails(converted=False, pack_name=None, skipped_types=[], duplicate_of=None)
+
+
+def _mh2_normalize_entry_name(name: str) -> str:
+    """Return a zip entry or manifest file name with its separators normalized to forward slashes."""
+    return str(name).replace("\\", "/")
+
+
+def _mh2_entry_name_is_safe(name: str) -> bool:
+    """Check that a zip entry or manifest file name cannot escape the directory it is extracted into.
+
+    An absolute path, a Windows drive letter and a ".." segment are all refused. This is checked for
+    the manifest's "files" entries as well as for the zip's own entry names, since both are read
+    while converting and neither is under MPFB's control.
+
+    Args:
+        name (str): The entry name to check.
+
+    Returns:
+        bool: True when the name is safe to join onto a target directory.
+    """
+    normalized = _mh2_normalize_entry_name(name)
+    if not normalized:
+        return True
+    if normalized.startswith("/"):
+        return False
+    if len(normalized) > 1 and normalized[1] == ":":
+        return False
+    return ".." not in normalized.split("/")
+
+
+def _mh2_namelist_is_mh2_pack(namelist: list[str]) -> bool:
+    """Decide whether a zip's entry names are those of a MakeHuman 2 asset pack.
+
+    The signature is a root level manifest.json together with at least one entry below a root level
+    assets/ directory, and no packs/ directory at all. The last condition matters: a zip carrying
+    packs/ is an MPFB pack and must be installed as one even if it happens to hold a manifest.
+    """
+    has_manifest = False
+    has_assets = False
+    for name in namelist:
+        normalized = _mh2_normalize_entry_name(name)
+        if normalized.startswith("packs/"):
+            return False
+        if normalized == "manifest.json":
+            has_manifest = True
+        elif normalized.startswith("assets/") and len(normalized) > len("assets/"):
+            has_assets = True
+    return has_manifest and has_assets
+
+
+def _mh2_read_manifest(zip_file: zipfile.ZipFile) -> list[dict[str, Any]] | None:
+    """Read and validate the asset list out of an MH2 pack's manifest.json.
+
+    Args:
+        zip_file (zipfile.ZipFile): The open zip to read manifest.json from.
+
+    Returns:
+        list | None: The manifest's "assets" list with only its dict entries kept, or None when the
+        manifest is missing, is not JSON, is not an object or has no "assets" list. An empty list is
+        a valid answer: a manifest can legitimately describe no assets, and that is not a read error.
+    """
+    try:
+        raw = zip_file.read("manifest.json")
+    except KeyError:
+        _LOG.warn("MH2 pack has no manifest.json")
+        return None
+    try:
+        manifest = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exception:
+        _LOG.warn("MH2 manifest.json could not be parsed", str(exception))
+        return None
+    if not isinstance(manifest, dict):
+        _LOG.warn("MH2 manifest.json is not an object")
+        return None
+    assets = manifest.get("assets")
+    if not isinstance(assets, list):
+        _LOG.warn("MH2 manifest.json has no assets list")
+        return None
+    return [entry for entry in assets if isinstance(entry, dict)]
+
+
+def _mh2_type_dir_of_entry_name(name: str) -> str | None:
+    """Return the type directory of an "assets/<type>/..." name, or None if the name is not one."""
+    parts = _mh2_normalize_entry_name(name).split("/")
+    if len(parts) < 3 or parts[0] != "assets" or not parts[1]:
+        return None
+    return parts[1]
+
+
+def _mh2_type_dir_of_manifest_entry(entry: dict[str, Any]) -> str | None:
+    """Work out which assets/<type> directory a manifest entry's files live in.
+
+    The directory is the authoritative type, so it is taken from the files rather than from the
+    entry's own "type" field. An entry with no usable files falls back to that field, which at least
+    gives the published packs whose manifest and directories do agree a chance of being listed.
+    """
+    files = entry.get("files")
+    if isinstance(files, list):
+        for name in files:
+            type_dir = _mh2_type_dir_of_entry_name(str(name))
+            if type_dir:
+                return type_dir
+    declared = entry.get("type")
+    if isinstance(declared, str) and declared in MH2_ASSET_TYPE_MAP:
+        return declared
+    return None
+
+
+def _mh2_thumbnail_of_manifest_entry(entry: dict[str, Any]) -> str:
+    """Pick the thumbnail file name for a manifest entry, as the pack json wants it.
+
+    A .thumb is preferred over an ordinary image, and a file in the asset's own directory over one
+    in a subdirectory, so that an asset shipping a materials/ directory full of per-material thumbs
+    is still represented by its own. The pack json holds a bare file name, so only the basename is
+    returned; an entry with no candidate at all gets an empty string, which is what an MPFB pack
+    json carries for an asset without a thumbnail.
+    """
+    thumbs: list[tuple[int, str]] = []
+    images: list[tuple[int, str]] = []
+    files = entry.get("files")
+    if not isinstance(files, list):
+        return ""
+    for name in files:
+        parts = _mh2_normalize_entry_name(str(name)).split("/")
+        basename = parts[-1]
+        lowered = basename.lower()
+        if lowered.endswith(".thumb"):
+            thumbs.append((len(parts), basename))
+        elif lowered.endswith((".png", ".jpg", ".jpeg")):
+            images.append((len(parts), basename))
+    for candidates in (thumbs, images):
+        if candidates:
+            candidates.sort()
+            return candidates[0][1]
+    return ""
+
+
+def _mh2_pack_json_from_manifest(assets: list[dict[str, Any]], installed_types: dict[str, str]) -> dict[str, dict[str, Any]]:
+    """Build the contents of a generated packs/<name>.json from an MH2 manifest's asset list.
+
+    Only assets whose type directory was actually installed are described, so that the pack filter
+    never offers an asset which was skipped.
+
+    Args:
+        assets (list): The manifest's asset entries, as _mh2_read_manifest() returns them.
+        installed_types (dict): MH2 type directory to MPFB subdirectory, for the types installed.
+
+    Returns:
+        dict: Asset id to the metadata dict the MPFB pack json format holds.
+    """
+    pack: dict[str, dict[str, Any]] = dict()
+    for entry in assets:
+        asset_id = entry.get("id")
+        if not isinstance(asset_id, str) or not asset_id:
+            continue
+        type_dir = _mh2_type_dir_of_manifest_entry(entry)
+        if type_dir is None or type_dir not in installed_types:
+            continue
+        declared_type = entry.get("type")
+        pack[asset_id] = {
+            "author": str(entry.get("author") or ""),
+            "category": "",
+            "changed": MH2_PACK_METADATA_DATE,
+            "created": MH2_PACK_METADATA_DATE,
+            "description": str(entry.get("description") or ""),
+            "license": str(entry.get("license") or ""),
+            "original_author": "",
+            "original_source": "",
+            "source": "",
+            "thumbnail": _mh2_thumbnail_of_manifest_entry(entry),
+            "type": str(declared_type) if declared_type else installed_types[type_dir],
+            }
+    return pack
 
 
 class AssetService:
@@ -903,7 +1137,6 @@ class AssetService:
         Returns:
             list: List of dicts with keys 'name', 'path', 'identifying_bones'.
         """
-        import re as _re
         global _CUSTOM_RIGS_CACHE  # pylint: disable=W0603
         if use_cache and _CUSTOM_RIGS_CACHE is not None:
             return _CUSTOM_RIGS_CACHE
@@ -927,7 +1160,7 @@ class AssetService:
                 if not filename.endswith(".json"):
                     continue
                 name = filename[:-5]  # strip .json
-                if not _re.match(r'^[a-zA-Z0-9_]+$', name):
+                if not re.match(r'^[a-zA-Z0-9_]+$', name):
                     _LOG.debug("Skipping custom rig file with invalid name", filename)
                     continue
                 filepath = os.path.join(rigs_dir, filename)
@@ -973,9 +1206,15 @@ class AssetService:
         Args:
             filename (str): The file to check.
 
+        Note that "MH2" is not a complaint about the zip. A MakeHuman 2 pack is a different valid
+        format rather than a mis-packaged MPFB one, and install_asset_pack_zip() converts it. It is
+        reported here because this method is the one place which knows what a zip holds, and because
+        a caller doing its own checking needs to be able to tell it apart from a zip which is not an
+        asset pack at all.
+
         Returns:
-            str | None: None if everything is fine, otherwise a string describing the error.
-            Possible error strings: "MACOS", "STRUCTURE", "NO_PACKS", "INVALID_ZIP: <reason>"
+            str | None: None if everything is fine, otherwise a string describing what was found.
+            Possible strings: "MH2", "MACOS", "STRUCTURE", "NO_PACKS", "INVALID_ZIP: <reason>"
         """
         try:
             with zipfile.ZipFile(filename, "r") as zf:
@@ -986,6 +1225,9 @@ class AssetService:
                 if name.startswith("packs/"):
                     # A valid zip has packs/ at root level
                     return None
+
+            if _mh2_namelist_is_mh2_pack(namelist):
+                return "MH2"
 
             has_macos = any(name.startswith("__MACOSX") for name in namelist)
 
@@ -1061,7 +1303,220 @@ class AssetService:
             shutil.rmtree(tmp_dir, ignore_errors=True)
 
     @staticmethod
-    def install_asset_pack_zip(filename: str, target_dir: str, check_zip_mode: str) -> tuple[bool, str | None, bool]:
+    def is_mh2_asset_pack_zip(filename: str) -> bool:
+        """Check whether a zip is a MakeHuman 2 asset pack rather than an MPFB one.
+
+        The signature is a root level manifest.json together with entries below a root level
+        assets/ directory, and no packs/ directory. A zip holding packs/ is an MPFB pack whatever
+        else it holds, so this returns False for one.
+
+        A file which cannot be opened as a zip is not an MH2 pack either, and is reported as False
+        rather than raising: deciding what to tell the user about an unreadable file belongs to
+        check_asset_pack_zip(), which has a status code for it.
+
+        Args:
+            filename (str): Path to the zip file to examine.
+
+        Returns:
+            bool: True when the zip looks like a MakeHuman 2 asset pack.
+        """
+        try:
+            with zipfile.ZipFile(filename, "r") as zip_file:
+                namelist = zip_file.namelist()
+        except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError) as exception:
+            _LOG.debug("Could not read zip while checking for the MH2 layout", (filename, str(exception)))
+            return False
+        return _mh2_namelist_is_mh2_pack(namelist)
+
+    @staticmethod
+    def mh2_pack_name_from_zip_filename(filename: str) -> str:
+        """Derive the name a converted MakeHuman 2 pack is installed under from its zip's file name.
+
+        The name is the zip's stem made safe for use as a file name, so "hm08-Glasses_CC0.zip"
+        becomes "hm08_glasses_cc0". The manifest offers nothing better, since it carries no
+        pack level metadata at all, and the hm08_ prefix the published packs share is what records
+        that the pack came from MakeHuman 2. Stripping prefix and suffix down to "glasses" was
+        considered and rejected: it would collide with the differently laid out legacy pack of the
+        same name.
+
+        Args:
+            filename (str): Path to, or file name of, the MH2 pack zip.
+
+        Returns:
+            str: A name safe to use as the stem of packs/<name>.json. Never empty: a zip whose name
+            holds no usable character at all falls back to "mh2_asset_pack".
+        """
+        stem = os.path.splitext(os.path.basename(str(filename)))[0]
+        sanitized = re.sub(r'[^a-zA-Z0-9]+', '_', stem).strip('_').lower()
+        return sanitized or "mh2_asset_pack"
+
+    @staticmethod
+    def find_pack_duplicated_by_mh2_zip(filename: str) -> str | None:
+        """Find the installed pack, if any, which already provides every asset in an MH2 pack zip.
+
+        The test is asset id overlap rather than the file name, so it survives the user renaming the
+        zip. The verdict is read out of the manifest, which means it is available before anything is
+        extracted -- the published MH2 edition of the system assets is 405 MB, and a duplication
+        warning which arrives after that extraction has finished is worth much less than one which
+        arrives before it starts.
+
+        A pack already installed under the name this zip would be installed under is not a duplicate
+        of itself, so reinstalling the same MH2 pack does not raise the warning.
+
+        Args:
+            filename (str): Path to the MH2 pack zip.
+
+        Only the assets the conversion would actually install are counted. An asset of a type MPFB
+        has no destination for is dropped and never reaches the generated pack json, so counting it
+        here would make a pack which duplicates an installed one in full look like a partial
+        overlap. Every published MH2 pack that duplicates a system pack also ships a models/ asset,
+        so that is the normal case rather than a corner one.
+
+        Returns:
+            str | None: The name of an installed pack which provides every installable asset id in
+            the manifest, or None when there is no such pack, when the manifest cannot be read, or
+            when it describes no installable assets at all.
+        """
+        try:
+            with zipfile.ZipFile(filename, "r") as zip_file:
+                assets = _mh2_read_manifest(zip_file)
+        except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError) as exception:
+            _LOG.debug("Could not read zip while looking for a duplicated pack", (filename, str(exception)))
+            return None
+        if not assets:
+            return None
+
+        asset_ids = set()
+        for entry in assets:
+            asset_id = entry.get("id")
+            if not isinstance(asset_id, str) or not asset_id:
+                continue
+            type_dir = _mh2_type_dir_of_manifest_entry(entry)
+            if type_dir is None or type_dir not in MH2_ASSET_TYPE_MAP:
+                continue
+            asset_ids.add(asset_id)
+        if not asset_ids:
+            return None
+
+        own_name = AssetService.mh2_pack_name_from_zip_filename(filename)
+        for pack_name in AssetService.get_pack_names():
+            if pack_name == own_name:
+                continue
+            installed_ids = set(AssetService.get_asset_names_in_pack(pack_name))
+            if installed_ids and asset_ids.issubset(installed_ids):
+                _LOG.debug("MH2 pack duplicates an installed pack", (filename, pack_name))
+                return pack_name
+        return None
+
+    @staticmethod
+    def convert_and_extract_mh2_asset_pack_zip(filename: str, target_dir: str) -> tuple[str | None, list[str]]:
+        """Convert a MakeHuman 2 asset pack zip to the MPFB layout and install it into target_dir.
+
+        Each "assets/<type>/..." subtree is extracted to "<target_dir>/<mapped type>/...", per
+        MH2_ASSET_TYPE_MAP, and a packs/<name>.json generated from manifest.json so that the pack
+        appears in MPFB's pack listing and its assets can be filtered by pack. The subdirectory
+        structure below the type directory is preserved as it stands, which matters for more than
+        tidiness: a target's grouping directory becomes the section label in the model panel, and an
+        asset's materials/ directory is where MPFB looks for its alternative materials.
+
+        manifest.json, README and the demo image at the zip's root are read but not installed. They
+        describe the pack rather than belonging to it, and MPFB has nowhere to put them.
+
+        The conversion is non-destructive. The source zip is only ever read, extraction goes via a
+        temporary directory which is removed on every exit path, and the generated pack json is
+        written last and atomically, so a failure part way through cannot leave behind a pack json
+        which makes the pack look installed.
+
+        Args:
+            filename (str): Path to the MH2 pack zip.
+            target_dir (str): Destination directory, normally LocationService.get_user_data().
+
+        Returns:
+            tuple: (error_status, skipped_types). error_status is None on success and otherwise one
+            of "MH2_BAD_MANIFEST" (manifest.json is missing or could not be read),
+            "MH2_UNSAFE_PATH" (an entry name or manifest file name would escape target_dir),
+            "MH2_NOTHING_USABLE" (the pack holds no asset type MPFB has a destination for, so
+            nothing was installed) or "MH2_ERROR: <reason>". skipped_types lists the asset type
+            directories left out because MPFB has no destination for them, which is information
+            rather than a failure: a pack yielding clothes, hair and skins has succeeded even though
+            its models/ was dropped.
+        """
+        pack_name = AssetService.mh2_pack_name_from_zip_filename(filename)
+        skipped_types: list[str] = []
+        tmp_dir = tempfile.mkdtemp()
+        try:
+            with zipfile.ZipFile(filename, "r") as zip_file:
+                namelist = zip_file.namelist()
+
+                for name in namelist:
+                    if not _mh2_entry_name_is_safe(name):
+                        _LOG.warn("Refusing MH2 pack with an unsafe zip entry name", (filename, name))
+                        return "MH2_UNSAFE_PATH", []
+
+                assets = _mh2_read_manifest(zip_file)
+                if assets is None:
+                    return "MH2_BAD_MANIFEST", []
+
+                for entry in assets:
+                    files = entry.get("files")
+                    if not isinstance(files, list):
+                        continue
+                    for name in files:
+                        if not _mh2_entry_name_is_safe(str(name)):
+                            _LOG.warn("Refusing MH2 pack with an unsafe manifest file name", (filename, name))
+                            return "MH2_UNSAFE_PATH", []
+
+                present_types: list[str] = []
+                for name in namelist:
+                    type_dir = _mh2_type_dir_of_entry_name(name)
+                    if type_dir and type_dir not in present_types:
+                        present_types.append(type_dir)
+
+                installed_types = {t: MH2_ASSET_TYPE_MAP[t] for t in present_types if t in MH2_ASSET_TYPE_MAP}
+                skipped_types = sorted(t for t in present_types if t not in MH2_ASSET_TYPE_MAP)
+
+                if not installed_types:
+                    _LOG.warn("MH2 pack holds no asset type MPFB can use", (filename, skipped_types))
+                    return "MH2_NOTHING_USABLE", skipped_types
+
+                _LOG.debug("Converting MH2 pack", (pack_name, installed_types, skipped_types))
+
+                for member in zip_file.infolist():
+                    parts = _mh2_normalize_entry_name(member.filename).split("/")
+                    if len(parts) < 3 or parts[0] != "assets" or parts[1] not in installed_types:
+                        continue
+                    destination = os.path.join(tmp_dir, installed_types[parts[1]], *parts[2:])
+                    if member.is_dir():
+                        os.makedirs(destination, exist_ok=True)
+                        continue
+                    os.makedirs(os.path.dirname(destination), exist_ok=True)
+                    with zip_file.open(member) as source, open(destination, "wb") as sink:
+                        shutil.copyfileobj(source, sink)
+
+            pack_data = _mh2_pack_json_from_manifest(assets, installed_types)
+
+            # The assets go in first and the pack json last, so that a failure while copying cannot
+            # leave a pack json behind which makes a pack that is not there look installed.
+            for entry_name in sorted(os.listdir(tmp_dir)):
+                shutil.copytree(os.path.join(tmp_dir, entry_name), os.path.join(target_dir, entry_name), dirs_exist_ok=True)
+
+            packs_dir = os.path.join(target_dir, "packs")
+            os.makedirs(packs_dir, exist_ok=True)
+            pack_path = os.path.join(packs_dir, pack_name + ".json")
+            partial_path = pack_path + ".partial"
+            with open(partial_path, "w", encoding="utf-8") as json_file:
+                json.dump(pack_data, json_file, indent=4, sort_keys=True)
+            os.replace(partial_path, pack_path)
+
+            return None, skipped_types
+        except Exception as exception:  # pylint: disable=broad-except
+            _LOG.error("Could not convert MH2 asset pack", (filename, str(exception)))
+            return f"MH2_ERROR: {str(exception)}", skipped_types
+        finally:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+
+    @staticmethod
+    def install_asset_pack_zip(filename: str, target_dir: str, check_zip_mode: str) -> tuple[bool, str | None, bool, AssetPackInstallDetails]:
         """Validate, optionally fix, and extract one asset pack zip into the user data directory.
 
         This is the single-pack install step: it puts check_asset_pack_zip() and
@@ -1073,6 +1528,11 @@ class AssetService:
         - "BLOCK": a zip that does not look like an asset pack is refused, and nothing is extracted.
         - "FIX": a zip that does not look like an asset pack is repaired on the way in, if it can be.
         - "INSTALL": the zip is extracted as it is, whatever the check says.
+
+        A MakeHuman 2 asset pack is converted to the MPFB layout in "BLOCK" and "FIX" mode alike,
+        before the mode is looked at. An MH2 pack is a different valid format rather than a
+        mis-packaged MPFB one, so refusing it in the default "BLOCK" mode would be wrong. "INSTALL"
+        keeps meaning "extract this verbatim", so no conversion happens there either.
 
         No user-visible reporting, logging on the caller's behalf or asset list refreshing happens
         here. A status code is returned and it is the caller's business to decide what the user is
@@ -1090,38 +1550,62 @@ class AssetService:
             check_zip_mode (str): One of "BLOCK", "FIX" or "INSTALL".
 
         Returns:
-            tuple: (success, error_status, was_fixed), where error_status is None on success and
-            otherwise one of the codes from check_asset_pack_zip() ("MACOS", "STRUCTURE",
-            "NO_PACKS", "INVALID_ZIP: <reason>"), from fix_and_extract_asset_pack_zip()
-            ("FIX_FAILED", "FIX_ERROR: <reason>"), or "EXTRACT_ERROR: <reason>" when the zip
+            tuple: (success, error_status, was_fixed, details), where error_status is None on
+            success and otherwise one of the codes from check_asset_pack_zip() ("MACOS",
+            "STRUCTURE", "NO_PACKS", "INVALID_ZIP: <reason>"), from
+            fix_and_extract_asset_pack_zip() ("FIX_FAILED", "FIX_ERROR: <reason>"), from
+            convert_and_extract_mh2_asset_pack_zip() ("MH2_BAD_MANIFEST", "MH2_UNSAFE_PATH",
+            "MH2_NOTHING_USABLE", "MH2_ERROR: <reason>"), or "EXTRACT_ERROR: <reason>" when the zip
             itself was readable but could not be extracted into target_dir. was_fixed is True
-            when the zip had to be repaired on the way in.
+            when the zip had to be repaired on the way in. details is an AssetPackInstallDetails
+            saying whether the pack was converted from the MakeHuman 2 layout, which asset types
+            were skipped, and which installed pack it duplicates -- see that class. Note that
+            "MH2" is never returned as an error_status: an MH2 pack is converted rather than
+            refused.
         """
+        details = new_asset_pack_install_details()
+
         if not os.path.isfile(filename):
-            return False, "INVALID_ZIP: File does not exist", False
+            return False, "INVALID_ZIP: File does not exist", False, details
+
+        # The MH2 check comes before the mode branch deliberately, so that the default "BLOCK" mode
+        # converts an MH2 pack rather than refusing it. "INSTALL" is left alone, because its whole
+        # contract is that the zip goes in exactly as it stands.
+        if check_zip_mode != "INSTALL" and AssetService.is_mh2_asset_pack_zip(filename):
+            # Read out of the manifest before extracting, so the verdict does not wait for a
+            # several hundred megabyte extraction to finish.
+            duplicate_of = AssetService.find_pack_duplicated_by_mh2_zip(filename)
+            error_status, skipped_types = AssetService.convert_and_extract_mh2_asset_pack_zip(filename, target_dir)
+            details["skipped_types"] = skipped_types
+            if error_status is not None:
+                return False, error_status, False, details
+            details["converted"] = True
+            details["pack_name"] = AssetService.mh2_pack_name_from_zip_filename(filename)
+            details["duplicate_of"] = duplicate_of
+            return True, None, False, details
 
         if check_zip_mode == "BLOCK":
             check = AssetService.check_asset_pack_zip(filename)
             if check is not None:
-                return False, check, False
+                return False, check, False, details
         elif check_zip_mode == "FIX":
             check = AssetService.check_asset_pack_zip(filename)
             if check is not None:
                 result = AssetService.fix_and_extract_asset_pack_zip(filename, target_dir)
                 if result is not None:
-                    return False, result, False
-                return True, None, True
+                    return False, result, False, details
+                return True, None, True, details
 
         try:
             with zipfile.ZipFile(filename, "r") as zip_ref:
                 zip_ref.extractall(target_dir)
         except (zipfile.BadZipFile, zipfile.LargeZipFile) as e:
-            return False, f"INVALID_ZIP: {str(e)}", False
+            return False, f"INVALID_ZIP: {str(e)}", False, details
         except Exception as e:  # pylint: disable=broad-except
             # The zip opened but could not be extracted: an unwritable or full target directory
             # (OSError), a password-protected zip (RuntimeError) or an unsupported compression
             # method (NotImplementedError). None of these is a failure to *fix* the zip, so they
             # must not be reported as one.
-            return False, f"EXTRACT_ERROR: {str(e)}", False
+            return False, f"EXTRACT_ERROR: {str(e)}", False, details
 
-        return True, None, False
+        return True, None, False, details

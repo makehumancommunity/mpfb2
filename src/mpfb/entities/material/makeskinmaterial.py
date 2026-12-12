@@ -67,6 +67,17 @@ _NODE_SOCKET_VALUES.append(["metallic", "Principled BSDF", "Metallic"])
 _NODE_SOCKET_VALUES.append(["ior", "Principled BSDF", "IOR"])
 _NODE_SOCKET_VALUES.append(["roughness", "Principled BSDF", "Roughness"])
 
+_SCALAR_KEYS: dict[str, float] = {
+    "metallic": 0.0,
+    "roughness": 0.7,
+    }
+"""MHMAT key to the value to use when a material says nothing about it.
+
+These are the two scalars apply_node_tree() substitutes into the makeskin template. Each default is
+the literal the template held before the placeholder replaced it, so silence renders as it always
+has. `ior` belongs to the same family and is still a literal 1.45 in the template; it is left alone
+here because nothing has been measured about what changing it would do to existing materials."""
+
 
 class MakeSkinMaterial(MhMaterial):
 
@@ -135,6 +146,20 @@ class MakeSkinMaterial(MhMaterial):
                     template_values[key] = str(value)
                 else:
                     template_values[key] = color_keys[key]
+
+        # The scalar PBR values the template leaves as placeholders. The defaults are the literals
+        # the template used to carry, which are also MHMAT's own defaults for the two keys, so a
+        # material which says nothing about them produces exactly the node tree it did before.
+        # Where a map is supplied for either, the Principled socket is linked to the texture node
+        # and the default value it is given here is not what shows.
+        #
+        # Filled in outside the "template_values is None" branch above, as the colours are, because
+        # create_makeskin_template_material() passes a dict of its own holding only the has_<part>
+        # and <part>_filename entries. Every placeholder in the template has to be substituted or
+        # the JSON does not parse.
+        for key, fallback in _SCALAR_KEYS.items():
+            if key not in template_values:
+                template_values[key] = str(self.get_numeric_value(key, fallback))
 
         template_data = Path(json_file).read_text()
         for key in template_values:
