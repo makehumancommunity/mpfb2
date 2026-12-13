@@ -8,6 +8,8 @@ MPFB assets are organized in a hierarchy of data roots: the built-in MPFB data d
 
 The service also manages **asset packs** — bundles of assets distributed as downloadable packages. Pack metadata is stored as JSON files in the user's `packs` directory and can be queried to determine which assets are installed and available.
 
+Two pack formats are installable. An MPFB pack has `packs/<name>.json` at the root of its zip and its assets directly below the root, one directory per asset type, and is extracted as it stands. A [MakeHuman 2 pack](../fileformats/mh2_asset_pack.md) has `assets/<type>/<asset>/...` plus a `manifest.json`, and is converted to the MPFB layout on the way in — see `is_mh2_asset_pack_zip()` and `convert_and_extract_mh2_asset_pack_zip()` under Asset Pack Installation.
+
 In addition, AssetService is responsible for discovering **custom rigs** stored in the `rigs/` subdirectory of user data roots. Custom rigs are JSON files whose names consist only of alphanumeric characters and underscores and which contain an `"identifying_bones"` key. The results are cached in a module-level variable and can be invalidated when a new rig is saved to the library. All methods are static; the class should never be instantiated.
 
 ## Source
@@ -50,6 +52,41 @@ A module-level list of 11 dictionaries, each defining an asset library section. 
 | `ink_overrides` | `bool` | Whether the section supports ink layer overrides. Present on the Ink layers section only, so callers must use `section.get("ink_overrides", False)` rather than subscripting |
 
 The sections cover: Topologies, Skins, Ink layers, Eyes, Eyebrows, Eyelashes, Hair, Teeth, Tongue, Clothes, and Poses.
+
+### MH2_ASSET_TYPE_MAP
+
+The directory under a MakeHuman 2 pack's `assets/` to the MPFB user data subdirectory it becomes, used by
+`convert_and_extract_mh2_asset_pack_zip()`. Derived from the complete inventory of the published `hm08-*`
+packs.
+
+| MH2 `assets/<dir>` | MPFB destination | Note |
+|---|---|---|
+| `clothes` | `clothes` | identical |
+| `eyebrows` | `eyebrows` | identical |
+| `eyelashes` | `eyelashes` | identical |
+| `eyes` | `eyes` | identical |
+| `hair` | `hair` | identical |
+| `poses` | `poses` | identical |
+| `proxy` | `proxymeshes` | renamed |
+| `skins` | `skins` | identical |
+| `target` | `targets` | renamed; the grouping subdirectory below it is preserved, because the model panel uses its name as the section label |
+| `teeth` | `teeth` | identical |
+| `tongue` | `tongue` | identical |
+
+The key is the **directory name**, which is the authoritative source for an asset's type. The manifest's
+own `type` field is demonstrably inconsistent across published packs — `hm08-anatomically_correct_skins`
+says `skin` while `hm08-mh_system` says `skins`, and `hm08-mh_system_poses` says `animations` for assets
+sitting under `assets/poses/` — so nothing keys off it.
+
+Anything not in the table is skipped. `MH2_KNOWN_SKIPPED_TYPES` names the two MH2 ships which MPFB has no
+destination for, `expressions` and `models`, which changes nothing about what is installed: it only lets
+the UI say "MPFB cannot use these" rather than "unrecognised". MH2 expressions are `.mhpose` files keyed
+by MakeHuman bone-pose unit names where MPFB expressions are JSON keyed by ARKit face units, and MH2
+models are saved characters in a format which is not MPFB's human preset.
+
+`MH2_PACK_METADATA_DATE` is the fixed date written into `created` and `changed` of a generated pack json.
+An MH2 manifest carries no dates and the pack json format has both fields; a fixed value is used rather
+than the install date, so that converting the same pack twice gives the same file.
 
 ## Public API
 
@@ -389,6 +426,7 @@ what is wrong:
 
 | Code | Meaning |
 |------|---------|
+| `"MH2"` | A MakeHuman 2 asset pack: a root-level `manifest.json` plus a root-level `assets/` directory. Converted by `convert_and_extract_mh2_asset_pack_zip()` |
 | `"MACOS"` | One extra root directory, plus `__MACOSX` metadata. Fixable by `fix_and_extract_asset_pack_zip()` |
 | `"STRUCTURE"` | One extra root directory, no `__MACOSX`. Also fixable |
 | `"NO_PACKS"` | No `packs/` directory anywhere the method looks. Not an asset pack |
@@ -396,6 +434,12 @@ what is wrong:
 
 Note that the codes are returned, not raised, and that `None` is the success value — the sense is inverted
 relative to a predicate, so test `is None` rather than truthiness.
+
+`"MH2"` is the one code which is not a complaint. A MakeHuman 2 pack is a different valid format rather
+than a mis-packaged MPFB one, and `install_asset_pack_zip()` converts it in every mode but `"INSTALL"`.
+It is reported here because this method is the one place which knows what a zip holds, and because a
+caller doing its own checking needs to tell it apart from a zip which is not an asset pack at all. The
+`packs/` test still comes first, so a zip holding both `packs/` and a manifest is an MPFB pack.
 
 ---
 
@@ -420,12 +464,131 @@ installing a pack over an older copy of itself overwrites file by file.
 
 ---
 
+#### is_mh2_asset_pack_zip(filename)
+
+Check whether a zip is a MakeHuman 2 asset pack rather than an MPFB one. The signature is a root-level
+`manifest.json` together with at least one entry below a root-level `assets/` directory, and no `packs/`
+directory at all. The last condition matters: a zip carrying `packs/` is an MPFB pack whatever else it
+holds.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `filename` | `str` | — | Path to the zip file to examine |
+
+**Returns:** `bool` — `True` when the zip looks like a MakeHuman 2 asset pack.
+
+A file which cannot be opened as a zip is reported as `False` rather than raising. Deciding what to tell
+the user about an unreadable file belongs to `check_asset_pack_zip()`, which has `"INVALID_ZIP"` for it.
+
+---
+
+#### mh2_pack_name_from_zip_filename(filename)
+
+Derive the name a converted MakeHuman 2 pack is installed under from its zip's file name: the stem, made
+safe for use as a file name. `hm08-Glasses_CC0.zip` becomes `hm08_glasses_cc0`.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `filename` | `str` | — | Path to, or file name of, the MH2 pack zip |
+
+**Returns:** `str` — a name safe to use as the stem of `packs/<name>.json`. Never empty: a zip whose name
+holds no usable character at all falls back to `"mh2_asset_pack"`.
+
+The file name is used because an MH2 manifest carries no pack-level metadata at all — its only top-level
+key is `assets`. Stripping the shared `hm08-` prefix and `_CC0` suffix down to `glasses` was considered
+and rejected: it would collide with the differently laid out `legacy-` pack of the same name, and the
+`hm08_` prefix is what records that the pack came from MakeHuman 2.
+
+---
+
+#### find_pack_duplicated_by_mh2_zip(filename)
+
+Find the installed pack, if any, which already provides every asset in an MH2 pack zip. The MH2 edition
+of the system assets is a republished copy of what MPFB already ships as `makehuman_system_assets`, and
+installing it leaves the library full of near-duplicate entries.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `filename` | `str` | — | Path to the MH2 pack zip |
+
+**Returns:** `str | None` — the name of an installed pack which provides every *installable* asset id in
+the manifest, or `None` when there is no such pack, when the manifest cannot be read, or when it
+describes no installable assets.
+
+The test is **asset id overlap, not the file name**, so it survives the user renaming the zip and extends
+to any future duplicate pack. It is also an exact discriminator on the published archive: all 85 ids in
+`hm08-mh_system_CC0.zip` are in `makehuman_system_assets` with none unique to the MH2 edition, while
+`hm08-Glasses_CC0`, `hm08-jewelery_pack_CC0` and `hm08-crude_kit_CC0` share nothing with it at all.
+
+The verdict comes out of the manifest, so it is available **before** anything is extracted. That is the
+point of reading it there: `hm08-mh_system_CC0.zip` is 405 MB, and a warning which arrives after that
+extraction has finished is worth much less than one which arrives before it starts.
+
+Only the assets the conversion would actually install are counted, which is the same filter
+`_mh2_pack_json_from_manifest()` applies. An asset of a type MPFB has no destination for is dropped and
+never reaches the generated pack json, so counting it would make a pack that duplicates an installed one
+in full look like a partial overlap. That is not a corner case: `hm08-RP_Viking_set_CC0.zip` names ten
+assets of which nine are installable and the tenth is a `models/` entry, and before this filter existed
+a second copy of that pack under another name was not recognised as a duplicate at all.
+
+A pack already installed under the name this zip would be installed under is not a duplicate of itself,
+so reinstalling the same MH2 pack does not raise the warning.
+
+---
+
+#### convert_and_extract_mh2_asset_pack_zip(filename, target_dir)
+
+Convert a MakeHuman 2 asset pack zip to the MPFB layout and install it into `target_dir`. This is the MH2
+counterpart of `fix_and_extract_asset_pack_zip()`, and the same shape: extract to a temporary directory,
+rearrange, copy into place.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `filename` | `str` | — | Path to the MH2 pack zip |
+| `target_dir` | `str` | — | Destination directory, normally the user data dir |
+
+**Returns:** `tuple[str | None, list[str]]` — `(error_status, skipped_types)`. `error_status` is `None` on
+success and otherwise:
+
+| Code | Meaning |
+|------|---------|
+| `"MH2_BAD_MANIFEST"` | `manifest.json` is missing, is not JSON, is not an object, or has no `assets` list |
+| `"MH2_UNSAFE_PATH"` | A zip entry name or a manifest `files` name would be written outside `target_dir` |
+| `"MH2_NOTHING_USABLE"` | The pack holds no asset type MPFB has a destination for, so nothing was installed |
+| `"MH2_ERROR: <reason>"` | Anything else which went wrong while converting |
+
+`skipped_types` lists the `assets/<type>` directories left out because MPFB has no destination for them.
+It is information rather than a failure: a Viking set which yields clothes, hair, eyes, eyebrows and
+skins has succeeded even though its `models/` was dropped. It is filled in on `"MH2_NOTHING_USABLE"` too,
+which is the case where *every* type was skipped.
+
+Each `assets/<type>/...` subtree is extracted to `<target_dir>/<mapped type>/...` per
+[`MH2_ASSET_TYPE_MAP`](#mh2_asset_type_map), and a `packs/<name>.json` is generated from `manifest.json`
+so that the pack appears in MPFB's pack listing and its assets can be filtered by pack. The structure
+below the type directory is preserved as it stands, which matters for more than tidiness: a target's
+grouping directory becomes the section label in the model panel, and an asset's `materials/` directory is
+where MPFB looks for its alternative materials.
+
+`manifest.json`, `README` and the demo image at the zip's root are read but not installed. They describe
+the pack rather than belonging to it, and MPFB has nowhere to put them.
+
+The conversion is non-destructive: the source zip is only ever read, extraction goes via a temporary
+directory which is removed on every exit path, and the generated pack json is written **last** and
+atomically (to a `.partial` file which is then renamed), so a failure part way through cannot leave
+behind a pack json which makes a pack that is not there look installed.
+
+See [the MH2 asset pack format](../fileformats/mh2_asset_pack.md) for the layout, the manifest and the
+full type mapping.
+
+---
+
 #### install_asset_pack_zip(filename, target_dir, check_zip_mode)
 
 Install one asset pack zip into `target_dir`. This is the whole single-pack install step: it puts
-`check_asset_pack_zip()` and `fix_and_extract_asset_pack_zip()` together with a plain extraction,
-according to the check mode the user has chosen in Library Settings. It is the method to call to install
-a pack; the two above it are the halves it is built from.
+`check_asset_pack_zip()`, `fix_and_extract_asset_pack_zip()` and
+`convert_and_extract_mh2_asset_pack_zip()` together with a plain extraction, according to the check mode
+the user has chosen in Library Settings. It is the method to call to install a pack; the ones above it
+are the halves it is built from.
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
@@ -435,23 +598,44 @@ a pack; the two above it are the halves it is built from.
 
 The three check modes are:
 
-| Mode | Behaviour |
-|------|-----------|
-| `"BLOCK"` | A zip that does not look like an asset pack is refused, and nothing is extracted |
-| `"FIX"` | A zip that does not look like an asset pack is repaired on the way in, if it can be |
-| `"INSTALL"` | The zip is extracted as it is, whatever the check says |
+| Mode | Behaviour for a zip that does not look like an MPFB asset pack | Behaviour for a MakeHuman 2 pack |
+|------|-----------|------|
+| `"BLOCK"` | Refused, and nothing is extracted | Converted to the MPFB layout and installed |
+| `"FIX"` | Repaired on the way in, if it can be | Converted to the MPFB layout and installed |
+| `"INSTALL"` | Extracted as it is, whatever the check says | Extracted as it is, MH2 layout and all |
 
-**Returns:** `tuple[bool, str | None, bool]` — `(success, error_status, was_fixed)`. `error_status` is
-`None` on success, and otherwise one of:
+The MH2 check happens **before** the mode is looked at, which is why `"BLOCK"` converts rather than
+refusing: an MH2 pack is a different valid format rather than a mis-packaged MPFB one, so refusing it in
+the default mode would be wrong. `"INSTALL"` keeps meaning "extract this verbatim", so no conversion
+happens there and no pack json is generated.
+
+**Returns:** `tuple[bool, str | None, bool, AssetPackInstallDetails]` —
+`(success, error_status, was_fixed, details)`. `error_status` is `None` on success, and otherwise one of:
 
 | Code | Meaning |
 |------|---------|
 | `"MACOS"`, `"STRUCTURE"`, `"NO_PACKS"`, `"INVALID_ZIP: <reason>"` | From `check_asset_pack_zip()`, including `"INVALID_ZIP: File does not exist"` for a path that is not there |
 | `"FIX_FAILED"`, `"FIX_ERROR: <reason>"` | From `fix_and_extract_asset_pack_zip()`, in `"FIX"` mode only |
+| `"MH2_BAD_MANIFEST"`, `"MH2_UNSAFE_PATH"`, `"MH2_NOTHING_USABLE"`, `"MH2_ERROR: <reason>"` | From `convert_and_extract_mh2_asset_pack_zip()`, in `"BLOCK"` and `"FIX"` mode |
 | `"EXTRACT_ERROR: <reason>"` | The zip opened but could not be extracted into `target_dir` |
 
+`"MH2"` is never returned as an `error_status`: an MH2 pack is converted rather than refused.
+
 `was_fixed` is `True` when the zip had to be repaired on the way in, which lets the caller tell the user
-that the pack was installed but was not in the shape it should have been.
+that the pack was installed but was not in the shape it should have been. A converted MH2 pack is **not**
+reported as fixed — it was not broken.
+
+`details` is an `AssetPackInstallDetails`, a `TypedDict` whose four keys are always present:
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `converted` | `bool` | `True` when the zip was an MH2 pack converted to the MPFB layout on the way in |
+| `pack_name` | `str \| None` | The name the generated `packs/<name>.json` was written under, or `None` if none was generated |
+| `skipped_types` | `list[str]` | The MH2 asset type directories left out, because MPFB has no destination for them |
+| `duplicate_of` | `str \| None` | The installed pack which already provides every asset in this one, or `None` |
+
+A plain MPFB pack gets the all-quiet values from the module-level `new_asset_pack_install_details()`:
+not converted, no pack name, nothing skipped, duplicating nothing.
 
 Three things it deliberately does **not** do, all of which belong to the caller:
 
@@ -521,11 +705,17 @@ for pack_name in AssetService.get_pack_names():
 target_dir = LocationService.get_user_data()
 installed = 0
 for zip_path in ["/tmp/pack_one.zip", "/tmp/pack_two.zip"]:
-    success, status, was_fixed = AssetService.install_asset_pack_zip(zip_path, target_dir, "BLOCK")
+    success, status, was_fixed, details = AssetService.install_asset_pack_zip(zip_path, target_dir, "BLOCK")
     if success:
         installed = installed + 1
         if was_fixed:
             print(f"{zip_path} had to be repaired on the way in")
+        if details["converted"]:
+            print(f"{zip_path} was converted from the MakeHuman 2 layout as '{details['pack_name']}'")
+            if details["skipped_types"]:
+                print("  MPFB has no destination for: " + ", ".join(details["skipped_types"]))
+            if details["duplicate_of"]:
+                print(f"  every asset in it is already provided by '{details['duplicate_of']}'")
     else:
         print(f"{zip_path} could not be installed: {status}")
 

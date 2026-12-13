@@ -87,6 +87,10 @@ This panel collects all configuration that controls how assets are loaded. It is
 - **Materials** — selects the material type for skins (`skin_type`), clothes and hair (`clothes_type`), and eyes (`eyes_type`), plus the material instances toggle (`material_instances`).
 - **Clothes, Bodyparts & Proxies** — controls fitting and rigging behaviour: `fit_to_body`, `mask_base_mesh`, `delete_group`, `specific_delete_group`, `set_up_rigging`, `interpolate_weights`, `import_subrig`, `import_weights`, `add_subdiv_modifier`, `subdiv_levels`, and `makeclothes_metadata`.
 - **Install assets** — the `check_zip` setting, which decides what happens to a zip that does not look like an asset pack, and two buttons that open file browsers: "Load pack from zip file" (`mpfb.load_pack`, which installs one or more packs in a single go) and "Install custom target" (`mpfb.install_target`). When the last install failed, this box also explains what was wrong with the zip, from the status code the operator left in `ASSET_PACK_STATUS`. It holds one status at a time, so after a mixed batch it describes the last failure; the operator's own summary report names every file that failed.
+
+  The codes the box has wording for are `MACOS`, `STRUCTURE`, `NO_PACKS`, `INVALID_ZIP`, `UNKNOWN`, `FIX_FAILED`, `FIX_ERROR`, `EXTRACT_ERROR`, and for [MakeHuman 2 packs](../../fileformats/mh2_asset_pack.md) `MH2`, `MH2_BAD_MANIFEST`, `MH2_NOTHING_USABLE`, `MH2_UNSAFE_PATH` and `MH2_ERROR`. The MH2 ones say what is wrong in plain words — "its manifest.json could not be read", "this pack contains nothing MPFB can use" — rather than falling back to the "there is no packs dir" explanation, which is true of every MH2 pack and tells the user nothing. `MH2` itself is not a failure and is explained as such; `install_asset_pack_zip()` converts rather than refusing, so it does not normally reach the panel at all.
+
+  The same box also carries two **notices**, which are not failures and so are drawn without the "FOUND ERROR" heading. They are set by the operator in `ASSET_PACK_STATUS["mh2_duplicate_of"]` and `ASSET_PACK_STATUS["mh2_skipped_types"]` after a [MakeHuman 2 pack](../../fileformats/mh2_asset_pack.md) has been converted and installed, and they say what the conversion cost the user: which installed pack the new one duplicates, and which asset types were left out because MPFB has no destination for them. Both are consequences which are invisible in the asset library itself, which is why they are spelled out here as well as in the operator's report.
 - **Asset roots** — lets the user override the secondary asset root directory (`second_root`). Changing this value triggers a full rescan of all asset lists via `AssetService.update_all_asset_lists()`.
 - **Advanced** — the `override_bake_check` toggle; it unlocks clothing operations on baked (non-deforming) meshes that would otherwise be blocked.
 
@@ -291,11 +295,16 @@ Opens a file browser filtered to `.zip` files, with multi-file selection enabled
 
 Each selected zip is installed by `AssetService.install_asset_pack_zip()` into the MPFB user data directory, according to the `check_zip` setting in Library Settings:
 
-| `check_zip` | Behaviour for a zip that does not look like an asset pack |
-|---|---|
-| `BLOCK` (default) | Refused; nothing is extracted |
-| `FIX` | Repaired on the way in, if it can be; the user is told it was fixed |
-| `INSTALL` | Extracted as it is |
+| `check_zip` | Behaviour for a zip that does not look like an asset pack | Behaviour for a MakeHuman 2 pack |
+|---|---|---|
+| `BLOCK` (default) | Refused; nothing is extracted | Converted to the MPFB layout; the user is told it was converted |
+| `FIX` | Repaired on the way in, if it can be; the user is told it was fixed | Converted to the MPFB layout; the user is told it was converted |
+| `INSTALL` | Extracted as it is | Extracted as it is, MH2 layout and all |
+
+The MH2 column is not a mistake in the `BLOCK` row. A [MakeHuman 2 pack](../../fileformats/mh2_asset_pack.md)
+is a different valid format rather than a mis-packaged MPFB one, so refusing it in the default mode would
+be wrong; the check happens before the mode is looked at. `INSTALL` keeps meaning "extract this verbatim",
+which is the one way to get an MH2 pack onto disk unchanged — and in that shape MPFB cannot see its assets.
 
 The installation is driven by `MpfbOperator`'s batch facility (see [the UI meta-class docs](../meta.md)), which the operator enters from `hardened_execute()` rather than `invoke()`, because `ImportHelper` owns `invoke()`. That gives it:
 
@@ -307,8 +316,41 @@ Note that progress advances between packs only. One very large pack — the syst
 
 When the batch is done, `AssetService.update_all_asset_lists()` is called **once** for the whole batch, and only if at least one pack installed, so that the in-memory asset cache picks up the new assets without restarting Blender. The summary then depends on how many packs were selected:
 
-- One pack: the same four messages as before multi-select existed — "Assets should now be available…", "Assets fixed and installed…", "Bad zip file, see text" or "Failed to fix zip, see text".
-- Several packs: a counted summary, naming each file that failed, e.g. `Installed 2 of 3 asset pack(s). Failed (1): broken.zip. See Library Settings.`
+- One pack: the four messages from before multi-select existed — "Assets should now be available…", "Assets fixed and installed…", "Bad zip file, see text" or "Failed to fix zip, see text" — plus the MakeHuman 2 ones below.
+- Several packs: a counted summary, naming each file that failed, e.g. `Installed 2 of 3 asset pack(s). Failed (1): broken.zip. See Library Settings.` When the batch converted any MH2 pack, the count of converted packs, the skipped asset types and any duplication warning are appended to it.
+
+### MakeHuman 2 packs
+
+A zip in the [MakeHuman 2 layout](../../fileformats/mh2_asset_pack.md) is converted rather than refused,
+and the report says so, in the same way the existing "Assets fixed and installed" message reports a
+repair:
+
+| Outcome | Report |
+|---|---|
+| Converted | `INFO`: "MakeHuman 2 pack converted and installed." |
+| Converted, with types MPFB cannot use | the same, plus "Skipped asset types MPFB cannot use: models." |
+| Converted, duplicating an installed pack | `WARNING` naming the duplicated pack and saying that the library will now hold near-duplicate entries |
+| Nothing MPFB can use | `WARNING`: "MakeHuman 2 pack holds nothing MPFB can use, see text" |
+| Conversion failed | `WARNING`: "Failed to convert MakeHuman 2 pack, see text" |
+
+The table above is the wording for a single selected file. A selection of several zips is reported once
+for the whole batch, and the conversion becomes a clause in that one sentence, for example *"Installed 2
+asset pack(s). Converted 1 from the MakeHuman 2 layout. If they are not visible, then restart Blender."*
+`_conversion_note()` returns an empty string when no pack in the batch was an MH2 one, so a selection of
+ordinary MPFB packs reads exactly as it did before MH2 packs could be installed at all. Skipped types and
+duplication are appended to that same sentence, so a mixed selection still produces a single report.
+
+Skipping a type is **information, not an error**. A Viking set which yields clothes, hair, eyes, eyebrows
+and skins has installed successfully even though its `models/` was dropped, so it is reported as `INFO`
+and counted as a success.
+
+A pack which duplicates an installed one still installs — the user may have a reason to want it — but it
+is reported as a `WARNING` rather than merely as converted, because the cost is a library full of
+near-duplicate entries and nothing else would make that visible. The duplicate is recognised from the
+manifest's asset ids before anything is extracted, which matters for the 405 MB MH2 edition of the system
+assets. Whether the warning can be shown in the file browser *before* the user commits is a separate
+question: `ImportHelper` owns `invoke()` and the `ASSET_PACK_STATUS` machinery reports after the fact, so
+the report and the Library Settings notice are where it is said.
 
 In both cases the user is advised to restart Blender if assets still do not appear immediately. Running the operator while a batch is already in progress is refused with a warning, since only one batch runs at a time.
 
