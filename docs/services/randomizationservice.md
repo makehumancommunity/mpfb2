@@ -289,10 +289,13 @@ Produce a randomized macro info dict from a randomization spec. This is a pure f
 generator. The result has the same shape as `TargetService.get_default_macro_info_dict()` and can be passed straight to
 `HumanService.create_human(macro_detail_dict=...)`.
 
-Gender is discrete (woman/man) unless `discrete_gender` is unset; age is continuous unless `discrete_age` snaps it to one of the four anchors (baby, child,
-young, old); race weights are randomized independently and normalized unless `discrete_race` picks exactly one. Cupsize and firmness are only randomized when
-the randomized gender falls on the female side and the randomized age is at or above the young-adult threshold; otherwise they are forced to their neutral
-value.
+An attribute's `include` flag is checked **before** its discrete mode: an excluded attribute comes out at exactly its `neutral` value, and its `allowed` list is
+not consulted at all. (The panel reflects this by hiding the discrete controls while the attribute is excluded — see
+[the randomize panel](../ui/new_human/randomize.md).)
+
+For an included attribute: gender is discrete (woman/man) unless `discrete_gender` is unset; age is continuous unless `discrete_age` snaps it to one of the age
+anchors; race weights are randomized independently and normalized unless `discrete_race` picks exactly one. Cupsize and firmness are only randomized when the
+randomized gender falls on the female side and the randomized age is at or above the young-adult threshold; otherwise they are forced to their neutral value.
 
 In each discrete mode a value is picked **uniformly among the attribute's `allowed` values** (there is no neutral-based bias). When an attribute's `allowed`
 list is empty, the attribute is treated as excluded: `gender` and `age` fall back to their `neutral` value, and `race` falls back to an even mix of all three

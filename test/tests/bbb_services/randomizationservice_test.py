@@ -181,6 +181,46 @@ def test_excluded_attribute_uses_neutral():
         assert macro["weight"] == 0.5, "An excluded attribute comes out at its neutral value"
 
 
+def test_excluded_gender_ignores_discrete_settings():
+    """An excluded attribute is its neutral value, whatever its discrete settings say.
+
+    This is the behaviour the randomize panel is drawn against: with "Randomize gender" off the
+    Discrete toggle and the "Allow" checkboxes are hidden, because the allowed values are not
+    consulted at all. See efforts issue-486.
+    """
+    spec = _spec()
+    gender = spec["phenotype"]["attributes"]["gender"]
+    spec["phenotype"]["discrete_gender"] = True
+    gender["allowed"] = ["female"]
+    gender["include"] = False
+    for seed in range(10):
+        macro = RandomizationService.randomize_macro_info_dict(spec, random.Random(seed))
+        assert macro["gender"] == 0.5, "An excluded gender is its neutral, not the single allowed value"
+        assert RandomizationService.skin_gender_label(macro) == "male", "A 0.5 gender matches male skins"
+    # The neutral is what the panel exposes in that state, so setting it decides the outcome.
+    gender["neutral"] = 0.0
+    for seed in range(10):
+        macro = RandomizationService.randomize_macro_info_dict(spec, random.Random(seed))
+        assert macro["gender"] == 0.0, "An excluded gender comes out at exactly its neutral"
+        assert RandomizationService.skin_gender_label(macro) == "female", "A 0.0 gender matches female skins"
+
+
+def test_excluded_age_ignores_discrete_settings():
+    """Age behaves the same way as gender when excluded. See efforts issue-486."""
+    spec = _spec()
+    age = spec["phenotype"]["attributes"]["age"]
+    spec["phenotype"]["discrete_age"] = True
+    age["allowed"] = ["baby"]
+    age["include"] = False
+    for seed in range(10):
+        macro = RandomizationService.randomize_macro_info_dict(spec, random.Random(seed))
+        assert macro["age"] == 0.5, "An excluded age is its neutral, not the single allowed anchor"
+    age["neutral"] = 0.25
+    for seed in range(10):
+        macro = RandomizationService.randomize_macro_info_dict(spec, random.Random(seed))
+        assert macro["age"] == 0.25, "An excluded age comes out at exactly its neutral"
+
+
 def test_neutral_override_is_respected():
     spec = _spec()
     # Exclude muscle and override its neutral, so the exact value is deterministic.

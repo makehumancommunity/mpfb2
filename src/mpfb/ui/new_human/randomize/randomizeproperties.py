@@ -705,14 +705,25 @@ def draw_allow_toggles(scene: "bpy.types.Scene", layout: "bpy.types.UILayout", a
 def _draw_scalar_box(scene: "bpy.types.Scene", layout: "bpy.types.UILayout", attribute_name: str, attribute_label: str) -> None:
     """Draw one scalar attribute's settings into its own labelled box.
 
-    Every attribute has an include toggle. Gender and age additionally have a "Discrete"
-    toggle and, when it is on, show the per-value "allow" toggles instead of the
-    neutral/deviation sliders (which are meaningless in discrete mode). The other scalars
-    are always continuous.
+    Every attribute has an include toggle, and the rest of the box depends on it. With the
+    include toggle off the attribute is not randomized at all: it comes out at exactly its
+    neutral value, so the neutral slider is the only control with any effect and it is the only
+    one drawn. Neither the deviation (nothing is drawn from a range) nor, for gender and age, the
+    "Discrete" toggle and its per-value "allow" toggles (no value is picked) apply in that state,
+    so they are hidden rather than left on screen doing nothing. The underlying properties keep
+    their values, so re-enabling the include toggle brings the settings back as they were.
+
+    With the include toggle on, gender and age show their "Discrete" toggle and, when it is on,
+    the per-value "allow" toggles instead of the neutral/deviation sliders. The deviation is
+    meaningless in discrete mode, but the neutral is not: it is what the attribute falls back to
+    when no value is allowed. The other scalars are always continuous.
     """
     box = layout.box()
     box.label(text=attribute_label + " settings")
     RANDOMIZE_PROPERTIES.draw_properties(scene, box, [attribute_name + "_include"])
+    if not RANDOMIZE_PROPERTIES.get_value(attribute_name + "_include", entity_reference=scene):
+        RANDOMIZE_PROPERTIES.draw_properties(scene, box, [attribute_name + "_neutral"])
+        return
     discrete_toggle = _DISCRETE_MODE_TOGGLES.get(attribute_name)
     if discrete_toggle is not None:
         RANDOMIZE_PROPERTIES.draw_properties(scene, box, [discrete_toggle])
