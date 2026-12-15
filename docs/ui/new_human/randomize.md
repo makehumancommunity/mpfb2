@@ -60,14 +60,25 @@ The panel package is split so that each sub-panel is its own module and the shar
 - **General settings** (`MPFB_PT_Randomize_General_Panel`, collapsed) — `seed` and `distribution`. The discrete/continuous toggles used to live here but now sit
   inside each attribute's box on the Macrodetails panel.
 - **Macrodetails** (`MPFB_PT_Randomize_Macrodetails_Panel`, collapsed) — one labelled box per attribute: the macrodetail scalars (`gender`, `age`, `muscle`,
-  `weight`, `height`, `proportions`) each in a `"<Label> settings"` box, followed by a **Race settings** box. Every box shows its include toggle first. Gender
-  and age additionally show their **Discrete** toggle (`discrete_gender`, `discrete_age`); the rest of the box is *mode-sensitive*: for an attribute drawn along
-  a continuous scale it shows a neutral override and a max deviation, while for an attribute in **discrete** mode it instead shows one **"Allow value"**
-  checkbox per discrete value. The other scalars are always continuous. The Race box shows `race_include` and `discrete_race`, plus one **"Allow value"**
-  checkbox per race when `discrete_race` is on (race has no neutral/deviation). The neutral/deviation sliders are meaningless in discrete mode, which is why
-  they are hidden there.
+  `weight`, `height`, `proportions`) each in a `"<Label> settings"` box, followed by a **Race settings** box. Every box shows its include toggle first, and the
+  rest of the box is *mode-sensitive*, driven first by that toggle and then by the discrete one.
+
+  With the include toggle **off** the attribute is not randomized at all — it comes out at exactly its neutral value — so the box shows the neutral override
+  alone. The max deviation is hidden (nothing is drawn from a range) and so, for gender and age, are the **Discrete** toggle and its **"Allow value"**
+  checkboxes (no value is picked). The properties keep their values while hidden, so re-enabling the include toggle brings the previous settings back, and a
+  preset saved meanwhile still carries them all.
+
+  With the include toggle **on**, gender and age additionally show their **Discrete** toggle (`discrete_gender`, `discrete_age`): for an attribute drawn along
+  a continuous scale the box shows a neutral override and a max deviation, while for an attribute in **discrete** mode it instead shows one **"Allow value"**
+  checkbox per discrete value. The other scalars are always continuous. The deviation is meaningless in discrete mode, which is why it is hidden there; the
+  neutral is not meaningless, but it only applies when no value is allowed, which is why it is hidden too.
+
+  The Race box is drawn by its own function and is **not** include-sensitive: it always shows `race_include` and `discrete_race`, plus one **"Allow value"**
+  checkbox per race when `discrete_race` is on (race has no neutral/deviation — when `race_include` is off an even mix of all three races is used, whatever the
+  discrete settings say).
 - **Breast shape** (`MPFB_PT_Randomize_Breast_Panel`, collapsed) — the `cupsize` and `firmness` scalars, each in its own labelled box (both are always
-  continuous).
+  continuous). The boxes come from the same drawing function as the macrodetail scalars, so the include toggle governs them the same way: with it off, only the
+  neutral override is shown.
 - **Details** (`MPFB_PT_Randomize_Details_Panel`, `bl_order` 5, collapsed) — randomization of the detail (non-macro) shape targets, i.e. the same targets the
   model panel exposes as sliders, grouped in `target.json` into 21 sections (`measure` excluded). Top to bottom: the `randomize_details` master toggle; a
   `details_symmetry` toggle (on gives a left/right category the same value on both sides, off draws each side independently); a `details_section` drop-down; and,
@@ -356,9 +367,9 @@ cannot drift out of sync with the sampling code.
 
 | Property | Type | Description |
 |---|---|---|
-| `<attribute>_include` | boolean (× 8) | Whether each scalar attribute (`gender`, `age`, `muscle`, `weight`, `height`, `proportions`, `cupsize`, `firmness`) is randomized. When off, the attribute is set to its neutral value. |
-| `<attribute>_neutral` | float 0.0–1.0 (× 8) | The value each attribute's distribution is centered on. |
-| `<attribute>_deviation` | float 0.0–1.0 (× 8) | The maximum one-sided deviation from the neutral value for each attribute (default `0.5`). |
+| `<attribute>_include` | boolean (× 8) | Whether each scalar attribute (`gender`, `age`, `muscle`, `weight`, `height`, `proportions`, `cupsize`, `firmness`) is randomized. When off, the attribute is set to its neutral value and its box shows nothing but the neutral slider. |
+| `<attribute>_neutral` | float 0.0–1.0 (× 8) | The value each attribute's distribution is centered on, and the exact value used when the attribute is excluded or when its discrete mode has no allowed value. |
+| `<attribute>_deviation` | float 0.0–1.0 (× 8) | The maximum one-sided deviation from the neutral value for each attribute (default `0.5`). Only used, and only shown, when the attribute is included and drawn continuously. |
 | `race_include` | boolean | Whether race is randomized. When off, an even mix of all races is used. |
 | `gender_allow_<value>` | boolean (× 2) | Per-value toggle for discrete gender (`female`, `male`). In discrete mode a value is only eligible when its toggle is on. |
 | `age_allow_<value>` | boolean (× 4) | Per-value toggle for discrete age (`baby`, `child`, `young`, `old`). |
