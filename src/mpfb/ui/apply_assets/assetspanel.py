@@ -30,6 +30,24 @@ def set_selected_tags(scene, tags: list[str]) -> None:
     FILTER_PROPERTIES.set_value("selected_tags", ", ".join(normalized), entity_reference=scene)
 
 
+def tag_filtering_enabled(scene) -> bool:
+    """Return True if the asset tag filter is switched on for this scene."""
+    if scene is None:
+        return False
+    return bool(FILTER_PROPERTIES.get_value("enable_tag_filter", False, entity_reference=scene))
+
+
+def asset_tags_visible(scene) -> bool:
+    """Return True if per-asset tag lines and the tag edit button should be drawn.
+
+    This requires both the tag filter as such and the per-asset display to be switched on, so that
+    switching the filter off hides the entire feature.
+    """
+    if not tag_filtering_enabled(scene):
+        return False
+    return bool(FILTER_PROPERTIES.get_value("show_asset_tags", True, entity_reference=scene))
+
+
 def _search_tags(scene, _context, edit_text: str) -> list[str]:
     """Return co-occurring tags matching the current autocomplete text."""
     candidates = AssetService.get_cooccurring_tags(get_selected_tags(scene))
@@ -83,6 +101,20 @@ FILTER_PROPERTIES = SceneConfigSet([
     "description": "Only list assets belonging to an asset pack matching this name",
     "label": "Pack name must contain",
     "default": ""
+    },
+    {
+    "type": "boolean",
+    "name": "enable_tag_filter",
+    "description": "Enable filtering assets by tag. When disabled, no tag related UI is shown and no tag filtering is applied",
+    "label": "Filter by tag",
+    "default": False
+    },
+    {
+    "type": "boolean",
+    "name": "show_asset_tags",
+    "description": "Show the tags of each asset in the asset library, and the button for editing them. Only has an effect when filtering by tag is enabled",
+    "label": "Show tags on assets",
+    "default": True
     },
     {
     "type": "boolean",
@@ -150,10 +182,18 @@ class MPFB_PT_Assets_Panel(Abstract_Panel):
             box.label(text=line)
 
     def _draw_tag_filter(self, context, box):
+        scene = context.scene
+
+        # The toggle is drawn before anything else, and in particular before the check for whether
+        # there are any tags at all. That check scans every asset library section, which is work a
+        # user who has the filter switched off should not pay for.
+        FILTER_PROPERTIES.draw_properties(scene, box, ["enable_tag_filter"])
+        if not tag_filtering_enabled(scene):
+            return
+
         if not AssetService.get_all_asset_tags():
             return
 
-        scene = context.scene
         selected = get_selected_tags(scene)
 
         row = box.row(align=True)
@@ -164,6 +204,8 @@ class MPFB_PT_Assets_Panel(Abstract_Panel):
             for tag in selected:
                 op = flow.operator("mpfb.remove_tag_filter", text=tag, icon="X")
                 op.tag = tag
+
+        FILTER_PROPERTIES.draw_properties(scene, box, ["show_asset_tags"])
 
     def draw(self, context):
         _LOG.enter()
