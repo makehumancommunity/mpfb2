@@ -4,6 +4,7 @@ import os, bpy, json, zipfile, shutil, tempfile, typing, re
 from pathlib import Path
 from typing import Any, TypedDict
 from bpy.utils.previews import ImagePreviewCollection
+from .. import get_preference
 from .logservice import LogService
 from .locationservice import LocationService
 from .systemservice import SystemService
@@ -34,6 +35,12 @@ _ALL_TAGS_CACHE: list[str] | None = None
 
 # Persistent user-defined tags keyed by "<asset_subdir>/<fragment>". None means "not yet loaded".
 _USER_TAGS: dict[str, list[str]] | None = None
+
+# Tags which are kept out of the tag filter's autocomplete suggestions when the user has not set
+# the mpfb_boilerplate_tags preference. This must be kept in sync with the default of that
+# preference in _preferences.py, which cannot be read from here since it has to be a literal at
+# class definition time. The unit tests assert that the two agree.
+_DEFAULT_BOILERPLATE_TAGS = "makehuman™"
 
 MH2_ASSET_TYPE_MAP: dict[str, str] = {
     "clothes": "clothes",
@@ -885,6 +892,36 @@ class AssetService:
                 if required.issubset(item_tags):
                     cooccurring.update(item_tags)
         return sorted(cooccurring - required)
+
+    @staticmethod
+    def get_boilerplate_tags() -> list[str]:
+        """Return the tags which should be kept out of the tag filter's autocomplete suggestions.
+
+        These are read from the mpfb_boilerplate_tags preference, which is a comma-separated string.
+        A value of None means the preference is not available at all, in which case the default is
+        used. An empty string, on the other hand, means the user has deliberately emptied the field,
+        and is honored as an empty list so that nothing is withheld from the suggestions."""
+        try:
+            configured = get_preference("mpfb_boilerplate_tags")
+        except ValueError:
+            _LOG.debug("Addon preferences are not available, using the default boilerplate tags")
+            configured = None
+        if configured is None:
+            configured = _DEFAULT_BOILERPLATE_TAGS
+        return AssetService.normalize_tags(str(configured))
+
+    @staticmethod
+    def get_tag_suggestions(selected_tags: list[str] | tuple[str, ...] | str = "") -> list[str]:
+        """Return the tags to offer as autocomplete suggestions for the given selection.
+
+        This is get_cooccurring_tags() with the boilerplate tags removed. It governs what is offered,
+        never what can be entered: a boilerplate tag typed in full still filters, is still returned
+        by get_all_asset_tags() and is still drawn on the assets which carry it."""
+        boilerplate = set(AssetService.get_boilerplate_tags())
+        suggestions = AssetService.get_cooccurring_tags(selected_tags)
+        if not boilerplate:
+            return suggestions
+        return [tag for tag in suggestions if tag not in boilerplate]
 
     @staticmethod
     def asset_matches_tags(asset: dict[str, Any], selected_tags: list[str] | tuple[str, ...] | str = "") -> bool:

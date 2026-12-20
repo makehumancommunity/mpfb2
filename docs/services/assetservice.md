@@ -25,6 +25,7 @@ In addition, AssetService is responsible for discovering **custom rigs** stored 
 | `LogService` | Logging via `LogService.get_logger("services.assetservice")` |
 | `LocationService` | Resolving data roots (user data, MakeHuman data, MPFB data, secondary root) |
 | `SystemService` | Path segment matching for alternative material discovery |
+| `mpfb.get_preference` | Reading the `mpfb_boilerplate_tags` preference in `get_boilerplate_tags()` |
 
 ## Module-Level State
 
@@ -38,6 +39,7 @@ In addition to `ASSET_LIBRARY_SECTIONS` and the asset list cache, the module mai
 - `_PACKS: dict[str, dict[str, Any]] | None` — Pack name to that pack's JSON contents, which map asset name to the asset's metadata. `None` means "not yet scanned", which is the state `_ensure_pack_metadata()` tests; an empty dict means "scanned, and there are no packs".
 - `_ALL_TAGS_CACHE: list[str] | None` — The sorted list of every tag known across all asset library sections. Initially `None`; populated on the first call to `get_all_asset_tags()` and dropped by `update_asset_list()`, `set_user_tags_for_asset()` and `invalidate_tag_caches()`.
 - `_USER_TAGS: dict[str, list[str]] | None` — Custom user tags loaded from `user_tags.json`, keyed on `<asset_subdir>/<fragment>`. `None` means "not yet loaded from disk", which is the state `_ensure_user_tags()` tests; an empty dict means "loaded, and there are no user tags".
+- `_DEFAULT_BOILERPLATE_TAGS: str` — The fallback for an unavailable `mpfb_boilerplate_tags` preference, `"makehuman™"`. Not a cache: it is a constant, duplicating the default declared on the preference itself in `_preferences.py`, since a `bpy.props` default has to be a literal at class definition time. A unit test asserts that the two are the same string.
 
 ## Constants
 
@@ -384,6 +386,40 @@ Co-occurrence is computed across all sections rather than the section being brow
 | `selected_tags` | `list[str] \| tuple[str, ...] \| str` | `""` | The currently selected tags, as a comma-separated string or an iterable |
 
 **Returns:** `list[str]` — Sorted unique lowercase tags, excluding those selected.
+
+---
+
+#### get_boilerplate_tags()
+
+Return the tags which are kept out of the tag filter's autocomplete suggestions. These are read from the **`mpfb_boilerplate_tags` preference**, a comma-separated string in the MPFB add-on preferences whose default is `makehuman™` — by far the most common tag in the community asset packs, and one which tells the user nothing.
+
+The preference is read on every call rather than cached, so editing it takes effect without a restart and there is nothing to invalidate.
+
+Two values mean different things, and the difference matters:
+
+| Preference value | Meaning | Result |
+|---|---|---|
+| `None` | The preference is not available at all, for instance when the add-on preferences are not initialised | The default, `_DEFAULT_BOILERPLATE_TAGS` |
+| `""` | The user has deliberately emptied the field | An empty list, so nothing is withheld from the suggestions |
+| anything else | The user's list | The string, run through `normalize_tags()` |
+
+A `ValueError` from `get_preference()`, which is what it raises when the add-on itself is not registered, is treated as `None`.
+
+**Returns:** `list[str]` — Sorted unique lowercase tags.
+
+---
+
+#### get_tag_suggestions(selected_tags="")
+
+Return the tags to offer as autocomplete suggestions: `get_cooccurring_tags()` with the boilerplate tags removed. This is what `_search_tags()` in the root panel calls.
+
+It governs what is *offered*, never what can be *entered*. A boilerplate tag typed in full still filters, is still returned by `get_all_asset_tags()`, still matches through `asset_matches_tags()`, and is still drawn on the assets which carry it. Nothing becomes unfindable by being left out of the suggestions.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `selected_tags` | `list[str] \| tuple[str, ...] \| str` | `""` | The currently selected tags, as a comma-separated string or an iterable |
+
+**Returns:** `list[str]` — Sorted unique lowercase tags, excluding those selected and those on the stop-list.
 
 ---
 
@@ -867,9 +903,10 @@ if installed:
 ```python
 from .services import AssetService
 
-# Offer the tags which can still narrow the current selection
+# Offer the tags which can still narrow the current selection. get_tag_suggestions()
+# is get_cooccurring_tags() minus the boilerplate tags from the preference
 selected = ["male", "casual"]
-suggestions = AssetService.get_cooccurring_tags(selected)
+suggestions = AssetService.get_tag_suggestions(selected)
 
 # Apply the filter to a section
 assets = AssetService.get_asset_list("clothes", "mhclo")

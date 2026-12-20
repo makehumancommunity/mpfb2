@@ -49,8 +49,11 @@ def asset_tags_visible(scene) -> bool:
 
 
 def _search_tags(scene, _context, edit_text: str) -> list[str]:
-    """Return co-occurring tags matching the current autocomplete text."""
-    candidates = AssetService.get_cooccurring_tags(get_selected_tags(scene))
+    """Return co-occurring tags matching the current autocomplete text.
+
+    Boilerplate tags are left out of the suggestions, but can still be typed in full.
+    """
+    candidates = AssetService.get_tag_suggestions(get_selected_tags(scene))
     needle = edit_text.strip().lower()
     if needle:
         return [t for t in candidates if needle in t]

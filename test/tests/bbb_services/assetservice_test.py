@@ -524,6 +524,76 @@ def test_temporary_user_tags_leaves_nothing_loaded():
         "The fixture left the all-tags cache populated, so later tests would see a stale tag list"
 
 
+def _patch_boilerplate_preference(monkeypatch, value):
+    """Make the module level get_preference() in assetservice return the given value.
+
+    The service reads the preference through the name it imported, so this is what a test has to
+    patch in order to exercise a value the real addon preferences do not currently hold.
+    """
+    import sys
+    assetservice_module = sys.modules[AssetService.__module__]
+
+    def _fake_get_preference(name):
+        if name == "mpfb_boilerplate_tags":
+            if isinstance(value, Exception):
+                raise value
+            return value
+        raise AssertionError("Unexpected preference read: " + name)
+
+    monkeypatch.setattr(assetservice_module, "get_preference", _fake_get_preference)
+
+
+def test_the_boilerplate_default_matches_the_preference_default():
+    """The default is a literal in two places, so nothing but a test keeps them the same string."""
+    MpfbPreferences = dynamic_import("mpfb._preferences", "MpfbPreferences")
+    _DEFAULT_BOILERPLATE_TAGS = dynamic_import("mpfb.services.assetservice", "_DEFAULT_BOILERPLATE_TAGS")
+
+    declared = MpfbPreferences.bl_rna.properties["mpfb_boilerplate_tags"].default
+    assert declared == _DEFAULT_BOILERPLATE_TAGS, \
+        f"The preference default {declared!r} has drifted from the service default {_DEFAULT_BOILERPLATE_TAGS!r}"
+
+
+def test_an_unset_boilerplate_preference_falls_back_to_the_default(monkeypatch):
+    """None means the preference is not available, which is not the same as an empty one."""
+    _patch_boilerplate_preference(monkeypatch, None)
+    assert AssetService.get_boilerplate_tags() == ["makehuman™"]
+
+
+def test_unavailable_preferences_fall_back_to_the_default(monkeypatch):
+    """get_preference() raises when the addon preferences are not initialized at all."""
+    _patch_boilerplate_preference(monkeypatch, ValueError("Preferences have not been initialized properly"))
+    assert AssetService.get_boilerplate_tags() == ["makehuman™"]
+
+
+def test_an_emptied_boilerplate_preference_withholds_nothing(monkeypatch):
+    """An empty string is a deliberate choice and must not be read as "unset"."""
+    _patch_boilerplate_preference(monkeypatch, "")
+    assert AssetService.get_boilerplate_tags() == []
+    assert AssetService.get_tag_suggestions() == AssetService.get_cooccurring_tags()
+
+
+def test_the_boilerplate_preference_is_parsed_as_a_tag_list(monkeypatch):
+    """It is a comma separated string, parsed exactly like the selected tags are."""
+    _patch_boilerplate_preference(monkeypatch, "MakeHuman™, Studio Name ,, duplicate, DUPLICATE")
+    assert AssetService.get_boilerplate_tags() == ["duplicate", "makehuman™", "studio name"]
+
+
+def test_get_tag_suggestions_withholds_the_boilerplate_tags(monkeypatch):
+    """What is withheld from the suggestions is still filterable, and still known to the service."""
+    all_tags = AssetService.get_all_asset_tags()
+    assert len(all_tags) > 0, "The installed system assets should carry at least one tag"
+    withheld = all_tags[0]
+
+    _patch_boilerplate_preference(monkeypatch, withheld.upper())
+    suggestions = AssetService.get_tag_suggestions()
+
+    assert withheld not in suggestions, "The boilerplate tag should not be suggested"
+    assert set(suggestions) == set(all_tags) - {withheld}, "Nothing else should have been withheld"
+    assert withheld in AssetService.get_all_asset_tags(), "The tag itself must remain known"
+    assert AssetService.asset_matches_tags({"tags": [withheld]}, withheld) is True, \
+        "A withheld tag must still match when it is typed in full"
+
+
 # ----------------------------------------------------------------------
 # MakeHuman 2 asset packs
 #

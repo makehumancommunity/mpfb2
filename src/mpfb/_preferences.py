@@ -31,6 +31,16 @@ class MpfbPreferences(bpy.types.AddonPreferences):
         default=True
     )
 
+    # The default below is duplicated as _DEFAULT_BOILERPLATE_TAGS in services/assetservice.py, which
+    # is where the preference is read and where the fallback for an unset preference lives. A props
+    # default has to be a literal here, so the two cannot be the same object. A unit test asserts
+    # that they are at least the same string.
+    mpfb_boilerplate_tags: bpy.props.StringProperty(
+        name="Tags excluded from suggestions",
+        description="A comma-separated list of tags which the asset library's tag filter should not suggest. Such a tag can still be typed in full in order to filter on it, and is still shown on the assets carrying it. Empty the field to have every tag suggested",
+        default="makehuman™"
+    )
+
     mpfb_user_data: bpy.props.StringProperty(
         name="Path to MPFB user data",
         description="If you want to store MPFB user data somewhere other than in the default location, you can enter the path to an existing directory here",
@@ -71,8 +81,9 @@ class MpfbPreferences(bpy.types.AddonPreferences):
 
     def draw(self, context):
         layout = self.layout
-        # This setting takes effect immediately, so it is drawn above the warning about restarting
+        # These settings take effect immediately, so they are drawn above the warning about restarting
         layout.prop(self, 'mpfb_show_start_here')
+        layout.prop(self, 'mpfb_boilerplate_tags')
         layout.label(text='You need to restart blender before some of these changes come into effect.')
         layout.label(text='Remember to save preferences before restarting.')
 #        layout.prop(self, 'multi_panel')

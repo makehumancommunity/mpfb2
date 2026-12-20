@@ -83,7 +83,7 @@ The whole feature is behind a toggle, `enable_tag_filter`, which is **off by def
 
 While it is on, the root panel's filter box gains:
 
-- an autocompleting `Tags` search field (the raw scene property `MPFB_APAS_tag_input`, which sits outside the `SceneConfigSet` because the config sets have no support for Blender's `search=` callback). Suggestions are the tags that co-occur with the already selected ones, computed across all sections rather than per section;
+- an autocompleting `Tags` search field (the raw scene property `MPFB_APAS_tag_input`, which sits outside the `SceneConfigSet` because the config sets have no support for Blender's `search=` callback). Suggestions come from `AssetService.get_tag_suggestions()`: the tags that co-occur with the already selected ones, computed across all sections rather than per section, minus the boilerplate tags. The boilerplate list is the `mpfb_boilerplate_tags` preference, a comma-separated field in the MPFB add-on preferences defaulting to `makehuman™`; it governs what is offered, so a tag on it can still be typed in full to filter on, and is still drawn on the assets carrying it. Emptying the field suggests every tag, and the change takes effect without a restart;
 - one chip per selected tag, each clearing that tag (`mpfb.remove_tag_filter`), plus an X on the field clearing them all (`mpfb.clear_tag_filters`);
 - the `show_asset_tags` toggle, described below.
 
