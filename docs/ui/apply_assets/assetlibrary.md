@@ -15,6 +15,8 @@ The library panels are **dynamically generated** at addon registration time. Rat
 
 Equipped items (clothes and body parts already attached to the character) are tracked via the `asset_source` property stored on each Blender object using `GeneralObjectProperties`. When a panel draws, it compares each asset's path fragment against the list of equipped sources and highlights matching items in red (Blender's alert colour). An already-equipped asset shows an "Unequip" button instead of "Load". This applies both to MHCLO assets (clothes and body parts) and to topology proxies.
 
+Assets can also be filtered by tag, and tagged by the user, but that whole feature is switched off by default. See [Tag filtering](#tag-filtering).
+
 If no basemesh is present in the scene — or if the basemesh has been baked (has no shape keys) and the bake-override setting is off — clothing and proxy panels will refuse to draw their asset list and instead show a message explaining the problem.
 
 ## Panels
@@ -31,6 +33,8 @@ If no basemesh is present in the scene — or if the basemesh has been baked (ha
 This is the root panel for the entire Apply Assets category. It lives in `src/mpfb/ui/apply_assets/assetspanel.py` rather than in the `assetlibrary/` subdirectory, but it is the parent of all asset library panels.
 
 On every draw it first checks whether the MakeHuman system assets pack is installed and shows a prominent warning box if it is not (or if the installed version appears to be very old). After the system asset check it draws a "Filter" box containing the filter properties. The pack name filter (`packname`) is only shown when at least one asset pack with metadata is installed, because without pack metadata the filter has nothing to match against.
+
+The same box holds the tag filter, which is switched off by default — see [Tag filtering](#tag-filtering) below.
 
 All other Apply Assets panels declare `bl_parent_id = "MPFB_PT_Assets_Panel"`, making them nested child panels inside this root.
 
@@ -67,7 +71,37 @@ All generated panels share these attributes:
 
 The panel draws a responsive grid whose column count is computed from the viewport width (roughly one column per 256 pixels). Each asset in the grid is drawn in a box showing the asset's display name, optionally a thumbnail image (if the asset has a preview registered with Blender's preview system), and either a "Load" or "Unequip" button. An equipped asset's box is drawn with `alert = True`, which turns it red in Blender's default theme.
 
-The displayed asset list is filtered against the three `APAS_` filter properties from the root panel before the grid is rendered.
+The displayed asset list is filtered against the `APAS_` filter properties from the root panel before the grid is rendered: the title filter, the pack name filter, the equipped-only toggle, and — when tag filtering is switched on — the selected tags.
+
+---
+
+### Tag filtering
+
+Assets can carry tags, either from the asset file itself (a `tag` line in `.mhclo`, `.proxy` or `.mhmat`, or the `tags` key of an ink layer `.json`) or from the user, stored in `user_tags.json` in the user configuration directory. `AssetService` collects both into each asset's entry in the asset list when the library is scanned.
+
+The whole feature is behind a toggle, `enable_tag_filter`, which is **off by default**. While it is off, the root panel draws nothing but the toggle itself, the library panels neither read the selected tags nor apply them, and no asset box shows a tag line or a tag edit button — the panels behave exactly as they did before the feature existed. The toggle is deliberately drawn *before* the check for whether any asset carries a tag at all, because that check (`AssetService.get_all_asset_tags()`) scans every library section, poses included, and a user who has the filter switched off should not pay for that scan.
+
+While it is on, the root panel's filter box gains:
+
+- an autocompleting `Tags` search field (the raw scene property `MPFB_APAS_tag_input`, which sits outside the `SceneConfigSet` because the config sets have no support for Blender's `search=` callback). Suggestions come from `AssetService.get_tag_suggestions()`: the tags that co-occur with the already selected ones, computed across all sections rather than per section, minus the boilerplate tags. The boilerplate list is the `mpfb_boilerplate_tags` preference, a comma-separated field in the MPFB add-on preferences defaulting to `makehuman™`; it governs what is offered, so a tag on it can still be typed in full to filter on, and is still drawn on the assets carrying it. Emptying the field suggests every tag, and the change takes effect without a restart;
+- one chip per selected tag, each clearing that tag (`mpfb.remove_tag_filter`), plus an X on the field clearing them all (`mpfb.clear_tag_filters`);
+- the `show_asset_tags` toggle, described below.
+
+Selected tags are **AND-combined**: an asset is listed only if it carries every selected tag. The filter is global, so a section whose assets carry none of the selected tags draws as empty. The selection is stored as a comma-joined string in a scene property and is therefore saved in the `.blend`.
+
+`show_asset_tags` (default on, and only in effect while `enable_tag_filter` is on) governs the per-asset tag display: a `Tags: ...` line under the asset name, and the TAG icon button in the asset header that opens `mpfb.edit_asset_tags` for editing that asset's user tags. Switching it off removes both, which is why tag editing is unavailable while the display is off.
+
+Both toggles and the selected tags are `SceneConfigSet` properties, so all three are per-`.blend` and saved with the file.
+
+Two helper functions in `assetspanel.py` express the gating, so the test is written once rather than at each call site:
+
+| Function | Returns |
+|---|---|
+| `tag_filtering_enabled(scene)` | whether tag filtering as such is switched on |
+| `asset_tags_visible(scene)` | whether the per-asset tag line and edit button should be drawn, that is both toggles on |
+| `get_selected_tags(scene)` | the stored selection, regardless of either toggle |
+
+`get_selected_tags()` is deliberately not gated: the chip row and the two filter operators work on the stored selection, and nothing is dropped from the `.blend` when the feature is switched off. It is the library panel that checks `tag_filtering_enabled()` before applying the selection.
 
 ---
 
@@ -356,6 +390,52 @@ In both cases the user is advised to restart Blender if assets still do not appe
 
 ---
 
+### MPFB_OT_Edit_Asset_Tags_Operator
+
+| Attribute | Value |
+|---|---|
+| `bl_idname` | `mpfb.edit_asset_tags` |
+| `bl_label` | `"Edit asset tags"` |
+| `bl_options` | `{'REGISTER'}` |
+| Base class | `MpfbOperator` |
+| Source | `assetlibrary/operators/editassettags.py` |
+
+Opens a dialog for editing one asset's **user** tags. Drawn as the TAG icon in each asset's header, and only while `show_asset_tags` is on. The asset is identified by three hidden properties set by the panel: `asset_subdir`, `asset_fragment` and `asset_label`.
+
+1. `invoke()` reads the asset's existing user tags with `AssetService.get_user_tags_for_asset()` and pre-fills the comma-separated `tags` field, then opens a props dialog.
+2. The dialog also lists the asset's built-in (file) tags, which are read-only — they come from the asset file and are found by looking the fragment up in the asset list for the section.
+3. `hardened_execute()` saves with `AssetService.set_user_tags_for_asset()`, which drops the tag caches so the new tags are immediately filterable, and reports what was saved or that the tags were cleared.
+
+---
+
+### MPFB_OT_Remove_Tag_Filter_Operator
+
+| Attribute | Value |
+|---|---|
+| `bl_idname` | `mpfb.remove_tag_filter` |
+| `bl_label` | `"Remove tag"` |
+| `bl_options` | `{'REGISTER'}` |
+| Base class | `MpfbOperator` |
+| Source | `assetspanel.py` |
+
+Removes one tag from the active tag filter. Drawn as a chip per selected tag under the tag field; the tag to remove is passed in the hidden `tag` property.
+
+---
+
+### MPFB_OT_Clear_Tag_Filters_Operator
+
+| Attribute | Value |
+|---|---|
+| `bl_idname` | `mpfb.clear_tag_filters` |
+| `bl_label` | `"Clear tags"` |
+| `bl_options` | `{'REGISTER'}` |
+| Base class | `MpfbOperator` |
+| Source | `assetspanel.py` |
+
+Clears the whole tag filter. Drawn as an X beside the tag field, and only while at least one tag is selected.
+
+---
+
 ### MPFB_OT_Install_Target_Operator
 
 | Attribute | Value |
@@ -378,6 +458,9 @@ Defined inline in `assetspanel.py` as a `SceneConfigSet` with prefix `"APAS_"`.
 |---|---|---|---|
 | `filter` | string | `""` | Only list assets whose display name contains this text (case-insensitive) |
 | `packname` | string | `""` | Only list assets belonging to a pack whose name matches this text. Only shown in the UI when at least one asset pack with metadata is installed |
+| `enable_tag_filter` | boolean | `false` | Enable filtering assets by tag. While disabled, no tag related UI is drawn and no tag filtering is applied. See [Tag filtering](#tag-filtering) |
+| `show_asset_tags` | boolean | `true` | Show each asset's tags and the button for editing them. Only has an effect while `enable_tag_filter` is enabled |
+| `selected_tags` | string | `""` | The active tag filters, as a comma-joined list. Maintained by the tag field and the tag operators rather than typed into directly |
 | `only_equipped` | boolean | `false` | When enabled, only assets that are currently equipped on the active character are shown |
 
 ### ASLS_ — library settings properties
@@ -415,7 +498,7 @@ Defined inline in `alternativematerialpanel.py` as a `SceneConfigSet` with prefi
 
 ## Related
 
-- [AssetService](../../services/assetservice.md) — provides `ASSET_LIBRARY_SECTIONS`, `get_asset_list()`, `update_all_asset_lists()`, `alternative_materials_for_asset()`, and `alternative_material_tiles_for_asset()`
+- [AssetService](../../services/assetservice.md) — provides `ASSET_LIBRARY_SECTIONS`, `get_asset_list()`, `update_all_asset_lists()`, `alternative_materials_for_asset()`, and `alternative_material_tiles_for_asset()`, as well as the tag API used by the tag filter: `get_all_asset_tags()`, `get_cooccurring_tags()`, `asset_matches_tags()`, `get_user_tags_for_asset()` and `set_user_tags_for_asset()`
 - [HumanService](../../services/humanservice.md) — provides `add_mhclo_asset()`, `unload_mhclo_asset()`, and `set_character_skin()`
 - [ClothesService](../../services/clothesservice.md) — provides `fit_clothes_to_human()`, `set_up_rigging()`, and `update_delete_group()`
 - [MaterialService](../../services/materialservice.md) — provides `load_ink_layer()`, `identify_material()`, and related material utilities

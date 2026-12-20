@@ -75,3 +75,33 @@ def test_load_only_metadata_detects_missing_mhmat(tmp_path):
     mhclo.load(mhclo_file, only_metadata=True)
     assert mhclo.material is None
     assert mhclo.missing_material == os.path.join(os.path.realpath(str(tmp_path)), "no_such_material.mhmat")
+
+
+def test_fresh_instance_has_an_empty_tag_list():
+    """Mhclo -- tags start as an empty list, not as the comma-joined string they once were"""
+    mhclo = Mhclo()
+    assert mhclo.tags == []
+
+
+def test_load_parses_tags_with_the_shared_parser(tmp_path):
+    """Mhclo.load() -- tag lines go through AssetService's parse_tag_line()
+
+    Mhclo used to keep only the first whitespace-delimited word of a tag line, so `tag ankle
+    bracelet` became `ankle`, and it joined the result into one comma-separated string. It now uses
+    the same parser as the library scan, so the two cannot disagree about an asset's tags.
+    """
+    parse_tag_line = dynamic_import("mpfb.services.assetservice", "parse_tag_line")
+
+    mhclo_file = os.path.join(str(tmp_path), "tagged_asset.mhclo")
+    with open(mhclo_file, "w", encoding="utf8") as handle:
+        handle.write("name tagged_asset\nobj_file tagged_asset.obj\n"
+                     "tag ankle bracelet\ntag Casual, Winter\ntag casual\n")
+    mhclo = Mhclo()
+    mhclo.load(mhclo_file)
+
+    # A multi-word tag survives, which is what the old first-word truncation got wrong. The repeated
+    # 'casual' on the last line is not duplicated, and the order is the order the file wrote them
+    assert mhclo.tags == ["ankle bracelet", "casual", "winter"], mhclo.tags
+
+    # And exactly what the service's own parser makes of the same lines
+    assert mhclo.tags == parse_tag_line("tag ankle bracelet") + parse_tag_line("tag Casual, Winter")

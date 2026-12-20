@@ -1,6 +1,5 @@
 """Operator for editing custom user tags on an asset library item."""
 
-import bpy
 from bpy.props import StringProperty
 from ..... import ClassManager
 from .....services import LogService, AssetService

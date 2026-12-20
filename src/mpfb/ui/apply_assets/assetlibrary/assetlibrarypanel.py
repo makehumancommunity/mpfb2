@@ -10,7 +10,7 @@ from ....services import TargetService
 from ....services import SystemService
 from ..assetlibrary.assetsettingspanel import ASSET_SETTINGS_PROPERTIES
 from ....services import UiService
-from ..assetspanel import FILTER_PROPERTIES, get_selected_tags
+from ..assetspanel import FILTER_PROPERTIES, get_selected_tags, tag_filtering_enabled, asset_tags_visible
 
 _LOG = LogService.get_logger("assetlibrary.assetlibrarypanel")
 
@@ -59,7 +59,9 @@ class _Abstract_Asset_Library_Panel(bpy.types.Panel):
         allnames.sort()
 
         filter_term = str(FILTER_PROPERTIES.get_value("filter", entity_reference=scene)).strip().lower()
-        selected_tags = get_selected_tags(scene)
+        tags_enabled = tag_filtering_enabled(scene)
+        selected_tags = get_selected_tags(scene) if tags_enabled else []
+        show_asset_tags = asset_tags_visible(scene)
         pack_term = str(FILTER_PROPERTIES.get_value("packname", entity_reference=scene)).strip().lower()
         only_equipped = FILTER_PROPERTIES.get_value("only_equipped", entity_reference=scene)
 
@@ -107,12 +109,13 @@ class _Abstract_Asset_Library_Panel(bpy.types.Panel):
                 box = grid.box()
                 header = box.row(align=True)
                 header.label(text=name)
-                tag_op = header.operator("mpfb.edit_asset_tags", text="", icon="TAG", emboss=False)
-                tag_op.asset_subdir = self.asset_subdir
-                tag_op.asset_fragment = asset["fragment"]
-                tag_op.asset_label = name
-                if asset.get("tags"):
-                    box.label(text="Tags: " + ", ".join(asset["tags"]))
+                if show_asset_tags:
+                    tag_op = header.operator("mpfb.edit_asset_tags", text="", icon="TAG", emboss=False)
+                    tag_op.asset_subdir = self.asset_subdir
+                    tag_op.asset_fragment = asset["fragment"]
+                    tag_op.asset_label = name
+                    if asset.get("tags"):
+                        box.label(text="Tags: " + ", ".join(asset["tags"]))
                 if is_equipped:
                     box.alert = True
                 if "thumb" in asset and not asset["thumb"] is None:

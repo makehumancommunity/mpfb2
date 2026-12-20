@@ -48,7 +48,7 @@ The MHCLO file format stores offsets in MakeHuman's coordinate system (Y-up, Z-d
 | `basename` | str or None | `None` | Absolute file path minus the `.mhclo` extension; set by `load` |
 | `weights_file` | str or None | `None` | Absolute path to the vertex bone weights file (`.mhw`) if declared |
 | `material` | str or None | `None` | Absolute path to the linked `.mhmat` material file |
-| `tags` | str | `""` | Comma-separated tag string accumulated from `tag` lines |
+| `tags` | list[str] | `[]` | Lowercase tags accumulated from `tag` lines, in file order and without duplicates. Each line is parsed by `parse_tag_line()` in [AssetService](../../services/assetservice.md#asset-tags), so the whole value of a line is kept and a line is split on commas. Nothing in MPFB currently reads this attribute; the asset library gets its tags from `AssetService` instead |
 | `zdepth` | int | `50` | Z-depth rendering order hint |
 | `first` | int | `0` | Starting clothes vertex index (always 0; reserved field from the format) |
 | `verts` | dict[int, dict] | `{}` | Vertex mapping: key is clothes vertex index; value has `"verts"` (3-tuple of int), `"weights"` (3-tuple of float), `"offsets"` (`Vector`) |

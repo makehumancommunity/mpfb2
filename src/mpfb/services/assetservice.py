@@ -4,6 +4,7 @@ import os, bpy, json, zipfile, shutil, tempfile, typing, re
 from pathlib import Path
 from typing import Any, TypedDict
 from bpy.utils.previews import ImagePreviewCollection
+from .. import get_preference
 from .logservice import LogService
 from .locationservice import LocationService
 from .systemservice import SystemService
@@ -34,6 +35,12 @@ _ALL_TAGS_CACHE: list[str] | None = None
 
 # Persistent user-defined tags keyed by "<asset_subdir>/<fragment>". None means "not yet loaded".
 _USER_TAGS: dict[str, list[str]] | None = None
+
+# Tags which are kept out of the tag filter's autocomplete suggestions when the user has not set
+# the mpfb_boilerplate_tags preference. This must be kept in sync with the default of that
+# preference in _preferences.py, which cannot be read from here since it has to be a literal at
+# class definition time. The unit tests assert that the two agree.
+_DEFAULT_BOILERPLATE_TAGS = "makehuman™"
 
 MH2_ASSET_TYPE_MAP: dict[str, str] = {
     "clothes": "clothes",
@@ -163,6 +170,39 @@ ASSET_LIBRARY_SECTIONS = [
             }
 
     ]
+
+
+def parse_tag_line(line: str) -> list[str]:
+    """Parse a single "tag" line from an asset file into a list of tags.
+
+    This is the one place where the shape of a tag line is decided. Both AssetService's extraction
+    during the library scan and the Mhclo entity's own parsing go through it, so that an asset's
+    tags do not depend on which of the two happened to read the file.
+
+    The value after the keyword is kept whole rather than truncated at the first word, so
+    ``tag ankle bracelet`` gives ``["ankle bracelet"]``. It is also split on commas, so
+    ``tag casual, winter`` gives two tags. The comma splitting is an MPFB extension which MakeHuman
+    does not share; it is done because that is what an author writing such a line means. Tags are
+    lowercased and stripped of surrounding whitespace, and empty entries are dropped.
+
+    A line which is not a tag line gives an empty list, so a caller does not have to test for the
+    keyword itself.
+
+    Args:
+        line: One line from an asset file, with or without its trailing newline.
+
+    Returns:
+        The line's tags, in the order they were written, without duplicates.
+    """
+    stripped = line.strip().lower()
+    if not (stripped.startswith("tag ") or stripped.startswith("tag\t")):
+        return []
+    tags: list[str] = []
+    for part in stripped[3:].split(","):
+        cleaned = part.strip()
+        if cleaned and cleaned not in tags:
+            tags.append(cleaned)
+    return tags
 
 
 class AssetPackInstallDetails(TypedDict):
@@ -777,8 +817,11 @@ class AssetService:
         _ALL_TAGS_CACHE = None
 
     @staticmethod
-    def clear_asset_list_cache() -> None:
-        """Clear the cached asset list for all subdirectories."""
+    def invalidate_tag_caches() -> None:
+        """Empty the tag caches, so that they are recomputed on next request. This drops the loaded
+        user tags (_USER_TAGS), which are then re-read from user_tags.json, and the combined list of
+        all known tags (_ALL_TAGS_CACHE). The cached asset lists themselves are left untouched, so
+        file tags are not re-extracted. Use update_all_asset_lists() to rescan the asset libraries."""
         global _USER_TAGS
         _USER_TAGS = None
         global _ALL_TAGS_CACHE
@@ -796,14 +839,9 @@ class AssetService:
                         if not line or line.startswith("#"):
                             continue
                         lower = line.lower()
-                        if asset_type in ("mhclo", "proxy") and (lower == "verts 0" or lower.startswith("verts ")):
+                        if asset_type in ("mhclo", "proxy") and lower.startswith("verts "):
                             break
-                        if lower.startswith("tag ") or lower.startswith("tag\t"):
-                            raw_val = lower[3:].strip()
-                            for part in raw_val.split(","):
-                                cleaned = part.strip()
-                                if cleaned:
-                                    tags.add(cleaned)
+                        tags.update(parse_tag_line(line))
             except OSError as exc:
                 _LOG.debug("Failed to read tags from asset", (asset_path, exc))
         elif asset_type == "json":
@@ -854,6 +892,36 @@ class AssetService:
                 if required.issubset(item_tags):
                     cooccurring.update(item_tags)
         return sorted(cooccurring - required)
+
+    @staticmethod
+    def get_boilerplate_tags() -> list[str]:
+        """Return the tags which should be kept out of the tag filter's autocomplete suggestions.
+
+        These are read from the mpfb_boilerplate_tags preference, which is a comma-separated string.
+        A value of None means the preference is not available at all, in which case the default is
+        used. An empty string, on the other hand, means the user has deliberately emptied the field,
+        and is honored as an empty list so that nothing is withheld from the suggestions."""
+        try:
+            configured = get_preference("mpfb_boilerplate_tags")
+        except ValueError:
+            _LOG.debug("Addon preferences are not available, using the default boilerplate tags")
+            configured = None
+        if configured is None:
+            configured = _DEFAULT_BOILERPLATE_TAGS
+        return AssetService.normalize_tags(str(configured))
+
+    @staticmethod
+    def get_tag_suggestions(selected_tags: list[str] | tuple[str, ...] | str = "") -> list[str]:
+        """Return the tags to offer as autocomplete suggestions for the given selection.
+
+        This is get_cooccurring_tags() with the boilerplate tags removed. It governs what is offered,
+        never what can be entered: a boilerplate tag typed in full still filters, is still returned
+        by get_all_asset_tags() and is still drawn on the assets which carry it."""
+        boilerplate = set(AssetService.get_boilerplate_tags())
+        suggestions = AssetService.get_cooccurring_tags(selected_tags)
+        if not boilerplate:
+            return suggestions
+        return [tag for tag in suggestions if tag not in boilerplate]
 
     @staticmethod
     def asset_matches_tags(asset: dict[str, Any], selected_tags: list[str] | tuple[str, ...] | str = "") -> bool:
