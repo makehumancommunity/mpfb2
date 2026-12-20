@@ -275,6 +275,8 @@ Replaces the material on the active object with the alternative material clicked
 
 The operator is cancelled with an error if the material cannot be found, which includes asking for the default material of an object which did not come from the asset library.
 
+Both properties are declared `SKIP_SAVE`, because the panel draws the same operator for the default tile and for every alternative tile and sets `restore_default` only on the former. Without that option blender would fill the unset property in from the operator's last used values, so a single click on the default tile would make every later tile click restore the default as well (github issue 471).
+
 Note that the material is always rebuilt as a MakeSkin material. Eyes which were equipped with a procedural material are thus not handled.
 
 ---
