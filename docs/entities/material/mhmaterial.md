@@ -4,7 +4,7 @@
 
 `MhMaterial` is the core parser and serialiser for **MHMAT material files**. See the [MHMAT file format reference](../../fileformats/mhmat.md) for a complete description of the format.
 
-Parsed key/value pairs are stored in the private `_settings` dict. Callers read values through `get_value` and produce MHMAT text through `as_mhmat`. Shader configuration lines (`shader`, `shaderConfig`, `shaderParam litsphereTexture`) are stored separately in `self.shader_config` and `self.lit_sphere`.
+Parsed key/value pairs are stored in the private `_settings` dict. Callers read values through `get_value`, or through `get_numeric_value` where a float is wanted and a zero has to be told apart from silence, and produce MHMAT text through `as_mhmat`. Shader configuration lines (`shader`, `shaderConfig`, `shaderParam litsphereTexture`) are stored separately in `self.shader_config` and `self.lit_sphere`.
 
 `MhMaterial` can be populated from two sources:
 
@@ -111,7 +111,27 @@ Retrieve a material setting by its canonical MHMAT key name.
 
 **Returns:** `Any` — the stored value, whose type depends entirely on which key was asked for (`float`, `bool`, `list[float]`, `str`; see [`MhMatValue`](mhmat_keys.md)), or `None` if the key is absent or its value is falsy. `Any` is the deliberate answer here rather than a placeholder: the caller's own key argument decides the type.
 
-Note that the test is on truthiness, not on `None`, so a key whose value is `0.0`, `False` or the empty string is reported as absent.
+Note that the test is on truthiness, not on `None`, so a key whose value is `0.0`, `False` or the empty string is reported as absent. For a number that is the wrong reading — `roughness 0` is a thing a material says — so use `get_numeric_value` below when a float is wanted.
+
+---
+
+### `get_numeric_value(mhmat_key_name, default)`
+
+Read a numeric key, counting zero as a value rather than as absence.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `mhmat_key_name` | `str` | — | The key to read, in any case |
+| `default` | `float` | — | What to return when the material says nothing about the key, or says something which is not a number |
+
+**Returns:** `float` — the value the material gives for the key, or `default`.
+
+This exists because `get_value` cannot distinguish `metallic 0` from a material which never mentions
+`metallic`, and a caller which has to fill in a default for silence would therefore override a
+deliberate zero. The lookup is case insensitive, as `get_value`'s is. A key holding a bool or a
+string is treated as not a number: no numeric MHMAT key is written as `true`/`false`, so a bool
+there means the name was used for something else. [`MakeSkinMaterial.apply_node_tree()`](makeskinmaterial.md)
+is the caller, for `metallic` and `roughness`.
 
 ---
 

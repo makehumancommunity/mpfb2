@@ -23,6 +23,7 @@ These describe the formats of files used by both MakeHuman and MPFB:
 - [MHCLO](fileformats/mhclo.md)
 - [MHMAT](fileformats/mhmat.md)
 - [Target](fileformats/target.md)
+- [MakeHuman 2 asset pack](fileformats/mh2_asset_pack.md) — the MH2 pack layout, and how MPFB converts it
 
 ### MPFB JSON file formats
 
