@@ -832,7 +832,7 @@ class AssetService:
                         if not line or line.startswith("#"):
                             continue
                         lower = line.lower()
-                        if asset_type in ("mhclo", "proxy") and (lower == "verts 0" or lower.startswith("verts ")):
+                        if asset_type in ("mhclo", "proxy") and lower.startswith("verts "):
                             break
                         tags.update(parse_tag_line(line))
             except OSError as exc:
