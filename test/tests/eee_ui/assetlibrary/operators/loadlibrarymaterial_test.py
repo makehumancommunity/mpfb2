@@ -28,6 +28,22 @@ def test_operator_is_registered():
     assert MPFB_OT_Load_Library_Material_Operator is not None
 
 
+def test_properties_are_not_remembered_between_invocations():
+    """Both properties must be SKIP_SAVE, see github issue 471.
+
+    The alternative material panel draws the same operator for the default material tile and for
+    every alternative material tile, setting restore_default only on the former. Without SKIP_SAVE,
+    blender fills in the properties a button does not set from the operator's last used values, so
+    one click on the default tile would make every later click restore the default as well. A
+    bpy.ops call from python neither stores nor reuses those values, so the flag on the property is
+    the only part of this which is testable from here.
+    """
+    properties = {prop.identifier: prop for prop in bpy.ops.mpfb.load_library_material.get_rna_type().properties}
+
+    assert properties["restore_default"].is_skip_save, "restore_default must not be remembered between invocations"
+    assert properties["filepath"].is_skip_save, "filepath must not be remembered between invocations"
+
+
 def test_load_material_sets_alternative_material_property():
     """Loading a material via filepath applies it and records the fragment on the object."""
     with HumanWithRigAndClothesFixture() as fixture:

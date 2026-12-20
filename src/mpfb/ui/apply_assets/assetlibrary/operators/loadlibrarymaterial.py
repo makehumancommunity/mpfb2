@@ -61,8 +61,11 @@ class MPFB_OT_Load_Library_Material_Operator(MpfbOperator):
     bl_label = "Load"
     bl_options = {'REGISTER', 'UNDO'}
 
-    filepath: StringProperty(name="filepath", description="Full path to material", default="")
-    restore_default: BoolProperty(name="restore_default", description="Restore the material defined by the asset", default=False)
+    # Both properties are SKIP_SAVE. Without it, blender fills in any property a UI button does not
+    # set explicitly from the operator's last used values, so clicking the default material tile once
+    # would leave restore_default set for every subsequent click on an alternative material tile.
+    filepath: StringProperty(name="filepath", description="Full path to material", default="", options={'SKIP_SAVE'})
+    restore_default: BoolProperty(name="restore_default", description="Restore the material defined by the asset", default=False, options={'SKIP_SAVE'})
 
     def get_logger(self):
         return _LOG

@@ -93,6 +93,7 @@ class MPFB_PT_Alternative_Material_Panel(Abstract_Panel):
                 box.template_icon(icon_value=tile["thumb"].icon_id, scale=6.0)
             operator = box.operator("mpfb.load_library_material")
             operator.filepath = tile["full_path"]
+            operator.restore_default = False
 
 ClassManager.add_class(MPFB_PT_Alternative_Material_Panel)
 
