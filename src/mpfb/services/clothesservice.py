@@ -158,12 +158,13 @@ class ClothesService:
 
         if mhclo is None:
             mhclo_fragment = GeneralObjectProperties.get_value("asset_source", entity_reference=clothes)
+            mhclo_source_path = GeneralObjectProperties.get_value("asset_source_path", entity_reference=clothes)
             object_type = ObjectService.get_object_type(clothes)
 
-            if mhclo_fragment and object_type:
-                mhclo_path = AssetService.find_asset_absolute_path(mhclo_fragment, str(object_type).lower())
+            if (mhclo_source_path or mhclo_fragment) and object_type:
+                mhclo_path = ClothesService.find_clothes_absolute_path(clothes)
                 if not mhclo_path:
-                    raise IOError(mhclo_fragment + " does not exist")
+                    raise IOError((mhclo_source_path or mhclo_fragment) + " does not exist")
                 if not os.path.exists(mhclo_path):
                     raise IOError(mhclo_path + " does not exist")
                 mhclo = Mhclo()
@@ -390,8 +391,8 @@ class ClothesService:
         """
         Find the absolute path to the clothes asset.
 
-        This method retrieves the asset source and object type for the given clothes object,
-        and then uses these to find the absolute path to the asset.
+        Prefer the exact path of a manually loaded asset. Otherwise, use the asset
+        source fragment and object type to locate the asset in the library.
 
         Args:
             clothes_object (bpy.types.Object): The clothes object for which to find the asset path.
@@ -399,6 +400,12 @@ class ClothesService:
         Returns:
             str | None: The absolute path to the clothes asset, or None if the asset source or object type is not found.
         """
+        asset_source_path = GeneralObjectProperties.get_value("asset_source_path", entity_reference=clothes_object)
+        if asset_source_path:
+            # Do not silently substitute a same-named library asset if a
+            # manually loaded source file has been moved or deleted.
+            return asset_source_path if os.path.isfile(asset_source_path) else None
+
         asset_source = GeneralObjectProperties.get_value("asset_source", entity_reference=clothes_object)
         object_type = ObjectService.get_object_type(clothes_object).lower()
         _LOG.debug("asset source, object type", (asset_source, object_type))

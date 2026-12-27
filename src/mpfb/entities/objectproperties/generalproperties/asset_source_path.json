@@ -1,0 +1,7 @@
+{
+    "type": "string",
+    "name": "asset_source_path",
+    "description": "Absolute source path of an MHCLO loaded from a file instead of the asset library",
+    "label": "Asset source path",
+    "default": ""
+}

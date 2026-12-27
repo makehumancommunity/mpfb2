@@ -146,6 +146,10 @@ class MPFB_OT_Load_Clothes_Operator(bpy.types.Operator, ImportHelper):
             self.report({'ERROR'}, "failed to import the clothes mesh")
             return {'FINISHED'}
 
+        # Keep the actual file selected by the user for subsequent refits. The
+        # library fragment is still used for library matching and presets.
+        GeneralObjectProperties.set_value("asset_source_path", os.path.abspath(self.filepath), entity_reference=clothes)
+
         self.report({'INFO'}, "Clothes were loaded")
         return {'FINISHED'}
 

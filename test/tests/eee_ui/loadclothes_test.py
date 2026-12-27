@@ -1,7 +1,7 @@
 import bpy, os, shutil
-from pytest import approx
+from pytest import approx, mark, raises
 from .. import ObjectService
-from .. import HumanService
+from .. import HumanService, ClothesService, AssetService
 from .. import LocationService
 from .. import ModifierService
 from .. import MaterialService
@@ -244,3 +244,71 @@ def test_makeclothes_metadata_without_fit_to_body():
             "The MakeClothes metadata was taken from the mhclo"
         assert MakeClothesObjectProperties.get_value("delete_group", entity_reference=clothes) == "Delete", \
             "The default delete group name was recorded in the metadata"
+
+
+@mark.parametrize("fit_to_body", [True, False])
+def test_refit_manually_loaded_clothes(fit_to_body, monkeypatch):
+    """Both manual load modes keep the exact MHCLO path and refit using it."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    socks = os.path.abspath(os.path.join(testdata, "better_socks_low.mhclo"))
+    general = dynamic_import("mpfb.entities.objectproperties", "GeneralObjectProperties")
+    with HumanFixture() as fixture, _ScenePropertyGuard() as guard:
+        guard.set_object_type("Clothes")
+        guard.set_asset_settings(fit_to_body=fit_to_body, set_up_rigging=False,
+                                 delete_group=False, interpolate_weights=False)
+        assert bpy.ops.mpfb.load_clothes(filepath=socks) == {'FINISHED'}
+        human = fixture.basemesh
+        clothes = ObjectService.find_object_of_type_amongst_nearest_relatives(human, "Clothes")
+        assert clothes is not None
+        # A manual path must win over any similarly named library asset.
+        monkeypatch.setattr(AssetService, "find_asset_absolute_path", lambda *_: "wrong-library-asset.mhclo")
+        ObjectService.activate_blender_object(human)
+        assert bpy.ops.mpfb.refit_human() == {'FINISHED'}
+        assert general.get_value("asset_source_path", entity_reference=clothes) == socks
+        assert ClothesService.find_clothes_absolute_path(clothes) == socks
+        before = [v.co.x for v in clothes.data.vertices]
+        key = human.shape_key_add(name="test_translation", from_mix=False)
+        for point in key.data:
+            point.co.x += 0.03
+        key.value = 1.0
+        assert bpy.ops.mpfb.refit_human() == {'FINISHED'}
+        after = [v.co.x for v in clothes.data.vertices]
+        assert after == approx([v + 0.03 for v in before], abs=1e-5)
+
+
+def test_missing_manual_source_does_not_use_library_duplicate(tmp_path, monkeypatch):
+    """A moved/deleted manual asset must not refit against a different library file."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    for suffix in ("mhclo", "obj", "mhmat"):
+        shutil.copy(os.path.join(testdata, "better_socks_low." + suffix), str(tmp_path))
+    path = tmp_path / "better_socks_low.mhclo"
+    with HumanFixture() as fixture, _ScenePropertyGuard() as guard:
+        guard.set_object_type("Clothes")
+        guard.set_asset_settings(fit_to_body=True, set_up_rigging=False,
+                                 delete_group=False, interpolate_weights=False)
+        assert bpy.ops.mpfb.load_clothes(filepath=str(path)) == {'FINISHED'}
+        clothes = ObjectService.find_object_of_type_amongst_nearest_relatives(fixture.basemesh, "Clothes")
+        assert clothes is not None
+        path.unlink()
+        monkeypatch.setattr(AssetService, "find_asset_absolute_path", lambda *_: os.path.join(testdata, "better_socks_low.mhclo"))
+        assert ClothesService.find_clothes_absolute_path(clothes) is None
+        with raises(OSError, match="better_socks_low.mhclo does not exist"):
+            ClothesService.fit_clothes_to_human(clothes, fixture.basemesh)
+
+
+def test_refit_library_asset_still_uses_fragment(monkeypatch):
+    testdata = LocationService.get_mpfb_test("testdata")
+    socks = os.path.join(testdata, "better_socks_low.mhclo")
+    general = dynamic_import("mpfb.entities.objectproperties", "GeneralObjectProperties")
+    with HumanFixture() as fixture:
+        clothes = HumanService.add_mhclo_asset(socks, fixture.basemesh, subdiv_levels=0, set_up_rigging=False)
+        assert not general.get_value("asset_source_path", entity_reference=clothes)
+        fragment = general.get_value("asset_source", entity_reference=clothes)
+        calls = []
+        def locate(source, category):
+            calls.append((source, category))
+            return socks
+        monkeypatch.setattr(AssetService, "find_asset_absolute_path", locate)
+        ObjectService.activate_blender_object(fixture.basemesh)
+        assert bpy.ops.mpfb.refit_human() == {'FINISHED'}
+        assert (fragment, "clothes") in calls
