@@ -958,10 +958,15 @@ class Rig:
         if shape_key:
             basemesh.shape_key_remove(shape_key)
 
+        if not self.parent and ObjectService.object_is_basemesh(basemesh) and len(vertices) == 19158:
+            # The joint groups do not exist if the human was created without detailed helpers
+            for name, indices in ObjectService.get_base_mesh_vertex_group_definition().items():
+                if name.startswith("joint-") and name not in cube_groups:
+                    cube_groups[name] = [vertices[i] for i in indices]
+
         _LOG.dump("cube_groups", cube_groups)
 
-        for name in group_index_to_name.values():
-            group = cube_groups[name]
+        for name, group in cube_groups.items():
             sum_pos = [0.0, 0.0, 0.0]
             for i in range(len(group)):
                 for n in range(3):
