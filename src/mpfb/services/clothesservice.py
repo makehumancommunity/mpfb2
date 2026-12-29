@@ -387,12 +387,66 @@ class ClothesService:
             mask.invert_vertex_group = True
 
     @staticmethod
+    def record_asset_source(asset_object: bpy.types.Object, mhclo_file: str, asset_type: str | None = None) -> None:
+        """
+        Record where an asset was loaded from, so that it can be found again when refitting.
+
+        Two properties describe the source of an mhclo asset, and this method is the writing
+        counterpart of find_clothes_absolute_path():
+
+        - "asset_source" is always set to the "<directory>/<filename>" fragment, which is what the
+          asset library panels, the unequip operators and the preset serialization match on.
+        - "asset_source_path" is only set when the file cannot be found in the asset library under
+          its fragment. An absolute path makes the asset unportable, as the .blend then only refits
+          on a machine where that exact file exists, so it is a last resort for assets which live
+          outside the library.
+
+        Args:
+            asset_object (bpy.types.Object): The asset object to record the source on.
+            mhclo_file (str): The path to the mhclo file the asset was loaded from.
+            asset_type (str | None): The asset type to look for in the library, for example "Clothes".
+                If None, the object type recorded on the object is used. Default is None.
+        """
+        _LOG.enter()
+        absolute_path = os.path.abspath(mhclo_file)
+        fragment = os.path.basename(os.path.dirname(absolute_path)) + "/" + os.path.basename(absolute_path)
+
+        if asset_type is None:
+            asset_type = ObjectService.get_object_type(asset_object)
+
+        GeneralObjectProperties.set_value("asset_source", fragment, entity_reference=asset_object)
+
+        library_path = None
+        if asset_type:
+            library_path = AssetService.find_asset_absolute_path(fragment, str(asset_type).lower())
+
+        _LOG.debug("absolute path, fragment, library path", (absolute_path, fragment, library_path))
+
+        if library_path and ClothesService._paths_point_at_same_file(library_path, absolute_path):
+            # The file is in the asset library, so the fragment is enough to find it again. Not
+            # storing a path keeps the asset portable, for example if the library is moved or the
+            # .blend is opened on another computer.
+            GeneralObjectProperties.set_value("asset_source_path", "", entity_reference=asset_object)
+        else:
+            GeneralObjectProperties.set_value("asset_source_path", absolute_path, entity_reference=asset_object)
+
+    @staticmethod
+    def _paths_point_at_same_file(first_path: str, second_path: str) -> bool:
+        """Check if two paths lead to the same file, also if one of them is a link or has a different spelling."""
+        try:
+            return os.path.samefile(first_path, second_path)
+        except OSError:
+            # At least one of the paths does not exist, so fall back to comparing the strings.
+            return os.path.normcase(os.path.realpath(first_path)) == os.path.normcase(os.path.realpath(second_path))
+
+    @staticmethod
     def find_clothes_absolute_path(clothes_object: bpy.types.Object) -> str | None:
         """
         Find the absolute path to the clothes asset.
 
-        Prefer the exact path of a manually loaded asset. Otherwise, use the asset
-        source fragment and object type to locate the asset in the library.
+        Prefer the exact path of an asset which was loaded from outside the asset library.
+        Otherwise, use the asset source fragment and object type to locate the asset in the library.
+        See record_asset_source() for how these two properties are written.
 
         Args:
             clothes_object (bpy.types.Object): The clothes object for which to find the asset path.
@@ -402,8 +456,9 @@ class ClothesService:
         """
         asset_source_path = GeneralObjectProperties.get_value("asset_source_path", entity_reference=clothes_object)
         if asset_source_path:
-            # Do not silently substitute a same-named library asset if a
-            # manually loaded source file has been moved or deleted.
+            # Do not silently substitute a same-named library asset if the
+            # source file has been moved or deleted. Assets which do exist in the library are not
+            # given a path in the first place, so there is nothing sensible to fall back to here.
             return asset_source_path if os.path.isfile(asset_source_path) else None
 
         asset_source = GeneralObjectProperties.get_value("asset_source", entity_reference=clothes_object)

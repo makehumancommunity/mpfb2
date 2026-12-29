@@ -762,6 +762,8 @@ Extract a vertex group into a new mesh object.
 
 **Returns:** `None` — The method creates a new `"clothes"` mesh object (linked to the current collection) as a side effect, but does not return it.
 
+The new object is a copy of the source object, but since it only keeps the vertices of one vertex group, the source object's MHCLO no longer describes it. Both `asset_source` and `asset_source_path` are therefore cleared on the copy, so that it is not mistaken for a loaded asset and refitted against the wrong file.
+
 ---
 
 ## Examples

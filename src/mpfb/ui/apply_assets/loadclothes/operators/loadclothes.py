@@ -146,9 +146,10 @@ class MPFB_OT_Load_Clothes_Operator(bpy.types.Operator, ImportHelper):
             self.report({'ERROR'}, "failed to import the clothes mesh")
             return {'FINISHED'}
 
-        # Keep the actual file selected by the user for subsequent refits. The
-        # library fragment is still used for library matching and presets.
-        GeneralObjectProperties.set_value("asset_source_path", os.path.abspath(self.filepath), entity_reference=clothes)
+        # Record where the asset came from, so that it can be refitted later. As the user may have
+        # picked a file from anywhere on disk, this stores the absolute path too, but only if the
+        # file is not in the asset library. See ClothesService.record_asset_source().
+        ClothesService.record_asset_source(clothes, self.filepath, asset_type=object_type)
 
         self.report({'INFO'}, "Clothes were loaded")
         return {'FINISHED'}

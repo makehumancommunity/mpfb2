@@ -54,7 +54,8 @@ JSON property definitions:
 | Short name | Full name | Type | Default | Aliases | Description |
 |------------|-----------|------|---------|---------|-------------|
 | `object_type` | `MPFB_GEN_object_type` | string | `""` | `MhObjectType` | MPFB/MakeHuman object classification. Common values: `"Basemesh"`, `"Skeleton"`, `"Clothes"`, `"Eyes"`, `"Hair"`, `"Proxymesh"`, `"Subrig"` |
-| `asset_source` | `MPFB_GEN_asset_source` | string | `""` | — | Path to the source asset file (e.g. the `.mhclo` that created a clothes object) |
+| `asset_source` | `MPFB_GEN_asset_source` | string | `""` | — | The `<directory>/<filename>` fragment of the source asset file (e.g. the `.mhclo` that created a clothes object), as it is looked up under the asset roots |
+| `asset_source_path` | `MPFB_GEN_asset_source_path` | string | `""` | — | Absolute path of a source asset file which is *not* in the asset library, so that the fragment above cannot find it. Empty for library assets, as an absolute path makes the object unportable |
 | `alternative_material` | `MPFB_GEN_alternative_material` | string | `""` | — | Reference to a non-default material for this object |
 | `scale_factor` | `MPFB_GEN_scale_factor` | float | `1.0` | `MhScaleFactor` | Scale factor at import/creation time, relative to MakeHuman's canonical size |
 | `uuid` | `MPFB_GEN_uuid` | string | `""` | — | Unique identifier of the source asset |
@@ -202,5 +203,17 @@ from mpfb.entities.objectproperties import GeneralObjectProperties
 obj = bpy.context.active_object
 
 GeneralObjectProperties.set_value("object_type", "Clothes", entity_reference=obj)
-GeneralObjectProperties.set_value("asset_source", "/path/to/shirt.mhclo", entity_reference=obj)
+GeneralObjectProperties.set_value("asset_source", "shirts/shirt.mhclo", entity_reference=obj)
+```
+
+Note that `asset_source` holds a path *fragment*, not a full path, and that an asset from outside
+the library also needs `asset_source_path` before it can be refitted. Rather than writing the two
+properties by hand, use
+[`ClothesService.record_asset_source()`](../services/clothesservice.md#record_asset_sourceasset_object-mhclo_file-asset_typenone),
+which picks the right combination:
+
+```python
+from mpfb.services.clothesservice import ClothesService
+
+ClothesService.record_asset_source(obj, "/path/to/shirt.mhclo", asset_type="Clothes")
 ```

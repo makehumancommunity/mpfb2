@@ -763,3 +763,22 @@ def test_get_vertex_to_face_table():
     assert table is not None
     assert len(table) > 0
 
+
+def test_extract_vertex_group_to_new_object_clears_asset_source():
+    """ObjectService.extract_vertex_group_to_new_object() does not pass the source of the original on."""
+    basemesh = ObjectService.load_base_mesh()
+    GeneralObjectProperties.set_value("asset_source", "socks/better_socks_low.mhclo", entity_reference=basemesh)
+    GeneralObjectProperties.set_value("asset_source_path", "/somewhere/better_socks_low.mhclo", entity_reference=basemesh)
+    group = basemesh.vertex_groups.new(name="extractable")
+    group.add(list(range(20)), 1.0, "ADD")
+    ObjectService.activate_blender_object(basemesh)
+    before = set(bpy.data.objects)
+    ObjectService.extract_vertex_group_to_new_object(basemesh, "extractable")
+    extracted = (set(bpy.data.objects) - before).pop()
+    assert len(extracted.data.vertices) == 20, "Only the vertices of the group were kept"
+    assert not GeneralObjectProperties.get_value("asset_source", entity_reference=extracted), \
+        "The extracted object has no asset source"
+    assert not GeneralObjectProperties.get_value("asset_source_path", entity_reference=extracted), \
+        "The extracted object has no asset source path, as the mhclo of the original does not describe it"
+    ObjectService.delete_object(extracted)
+    ObjectService.delete_object(basemesh)
