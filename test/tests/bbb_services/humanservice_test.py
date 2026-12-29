@@ -195,6 +195,22 @@ def test_add_builtin_rig_standard():
     ObjectService.delete_object(rig)
 
 
+def test_add_builtin_rig_without_detailed_helpers():
+    """HumanService.add_builtin_rig() -- same bone positions with and without the joint vertex groups"""
+    macros = TargetService.get_default_macro_info_dict()
+    macros["age"] = 0.1
+    bones = []
+    for detailed_helpers in (True, False):
+        basemesh = HumanService.create_human(detailed_helpers=detailed_helpers, macro_detail_dict=macros)
+        rig = HumanService.add_builtin_rig(basemesh, "default")
+        bones.append({bone.name: (bone.head_local.copy(), bone.tail_local.copy()) for bone in rig.data.bones})
+        ObjectService.delete_object(rig)
+        ObjectService.delete_object(basemesh)
+    for name, (head, tail) in bones[0].items():
+        assert (bones[1][name][0] - head).length < 1e-5, f"head of {name}"
+        assert (bones[1][name][1] - tail).length < 1e-5, f"tail of {name}"
+
+
 def test_serialize_v2_skin():
     """HumanService.serialize_to_json_string() -- v2 skin"""
     basemesh = HumanService.create_human()

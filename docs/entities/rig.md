@@ -12,7 +12,7 @@
 
 | Strategy | Resolution |
 |----------|-----------|
-| `CUBE` | Mean position of a named joint vertex group on the basemesh |
+| `CUBE` | Mean position of a named joint vertex group on the basemesh, also if the group itself was not created |
 | `VERTEX` | Position of a single basemesh vertex |
 | `MEAN` | Mean position of two basemesh vertices |
 | `XYZ` | One vertex per axis channel (used for Rigify heel markers) |
