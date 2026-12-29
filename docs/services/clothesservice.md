@@ -187,15 +187,32 @@ Interpolate a single vertex group from the basemesh to the clothes object. The m
 
 ### Asset Management
 
+#### record_asset_source(asset_object, mhclo_file, asset_type=None)
+
+Record where an mhclo asset was loaded from, so that the file can be found again when the asset is refitted. This is the writing counterpart of `find_clothes_absolute_path()`, and it decides which of the two source properties are needed:
+
+- `asset_source` is always set to the `<directory>/<filename>` fragment, which is what the asset library panels, the unequip operators and the preset serialization match on.
+- `asset_source_path` is only set when `AssetService.find_asset_absolute_path()` cannot resolve that fragment to the same file, that is when the asset lives outside the asset library. For a library asset it is cleared, since an absolute path would tie the .blend to one machine and one library location.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `asset_object` | `bpy.types.Object` | — | The asset object to record the source on |
+| `mhclo_file` | `str` | — | The MHCLO file the asset was loaded from, absolute or relative |
+| `asset_type` | `str \| None` | `None` | The asset type to look for in the library, e.g. `"Clothes"`. Falls back to the object's own `object_type` |
+
+**Returns:** None
+
+---
+
 #### find_clothes_absolute_path(clothes_object)
 
-Find the absolute file path to the MHCLO asset of a clothes object by reading the `asset_source` and `object_type` custom properties and resolving them via `AssetService`.
+Find the absolute file path to the MHCLO asset of a clothes object. If `asset_source_path` is set, that exact file is used, and `None` is returned when it no longer exists — a same-named library asset is deliberately not substituted, as it may be a different asset. Otherwise the `asset_source` fragment and the `object_type` are resolved via `AssetService`.
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
 | `clothes_object` | `bpy.types.Object` | — | The clothes object to look up |
 
-**Returns:** `str | None` — The absolute path to the MHCLO file, or `None` if the properties are missing.
+**Returns:** `str | None` — The absolute path to the MHCLO file, or `None` if the properties are missing or the recorded file is gone.
 
 ---
 

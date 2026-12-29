@@ -57,6 +57,21 @@ The operator has two code paths, chosen at runtime based on whether a basemesh i
 7. If `set_up_rigging`: moves the clothes mesh to the world origin and calls `ClothesService.set_up_rigging()` to parent it to the rig and set up vertex weights. Otherwise, parents the clothes to the basemesh if one is available.
 8. If `makeclothes_metadata`: calls `ClothesService.set_makeclothes_object_properties_from_mhclo()` to store MakeClothes-specific metadata on the object.
 
+**Both paths — recording the source:**
+
+Since the user may pick a file from anywhere on disk, the operator finishes by calling
+[`ClothesService.record_asset_source()`](../../services/clothesservice.md#record_asset_sourceasset_object-mhclo_file-asset_typenone)
+on the loaded object. That stores the `asset_source` fragment, and additionally the absolute path in
+`asset_source_path` if the chosen file is not in the asset library. Without the path, refitting such
+an asset fails, since the library lookup cannot see it
+([issue #345](https://github.com/makehumancommunity/mpfb2/issues/345)). A file which *is* in the
+library gets no path, so that the character still refits if the library is moved or the .blend is
+opened on another computer.
+
+The path is only recorded for assets loaded through this operator. An asset that was loaded before
+this was implemented, or added by a script calling `HumanService.add_mhclo_asset()` with a file from
+outside the library, still has to be loaded again before it can be refitted.
+
 ## Properties
 
 ### LC_ — load clothes properties

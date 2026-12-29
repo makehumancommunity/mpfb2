@@ -1009,7 +1009,10 @@ class ObjectService:
         from .materialservice import MaterialService  # To avoid circular import
         MaterialService.delete_all_materials(clothes_obj)
 
+        # The new object is a copy, so it would otherwise inherit the source of the object it was
+        # extracted from. Its vertices are a subset of those, so that mhclo does not describe it.
         GeneralObjectProperties.set_value("asset_source", "", entity_reference=clothes_obj)
+        GeneralObjectProperties.set_value("asset_source_path", "", entity_reference=clothes_obj)
         GeneralObjectProperties.set_value("object_type", "Clothes", entity_reference=clothes_obj)
 
         key_name = "temporary_fitting_key." + str(random.randrange(1000, 9999))

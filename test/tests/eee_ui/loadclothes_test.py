@@ -312,3 +312,57 @@ def test_refit_library_asset_still_uses_fragment(monkeypatch):
         ObjectService.activate_blender_object(fixture.basemesh)
         assert bpy.ops.mpfb.refit_human() == {'FINISHED'}
         assert (fragment, "clothes") in calls
+
+
+def test_library_asset_loaded_by_path_records_no_absolute_path(tmp_path, monkeypatch):
+    """A file picked from the asset library must stay findable through the library, so that it survives a library move."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    library = tmp_path / "library"
+    asset_dir = library / "clothes" / "socks"
+    asset_dir.mkdir(parents=True)
+    for suffix in ("mhclo", "obj", "mhmat"):
+        shutil.copy(os.path.join(testdata, "better_socks_low." + suffix), str(asset_dir))
+    general = dynamic_import("mpfb.entities.objectproperties", "GeneralObjectProperties")
+    roots = [str(library / "clothes")]
+    monkeypatch.setattr(AssetService, "get_asset_roots", lambda asset_subdir="clothes": list(roots))
+    with HumanFixture() as fixture, _ScenePropertyGuard() as guard:
+        guard.set_object_type("Clothes")
+        guard.set_asset_settings(fit_to_body=True, set_up_rigging=False,
+                                 delete_group=False, interpolate_weights=False)
+        assert bpy.ops.mpfb.load_clothes(filepath=str(asset_dir / "better_socks_low.mhclo")) == {'FINISHED'}
+        clothes = ObjectService.find_object_of_type_amongst_nearest_relatives(fixture.basemesh, "Clothes")
+        assert clothes is not None
+        assert general.get_value("asset_source", entity_reference=clothes) == "socks/better_socks_low.mhclo", \
+            "The library fragment was recorded"
+        assert not general.get_value("asset_source_path", entity_reference=clothes), \
+            "No absolute path is needed for an asset which is in the library"
+
+        # Moving the library is what happens when the .blend is opened on another computer, or when
+        # the user data directory is moved. The fragment must still resolve.
+        moved = tmp_path / "moved_library"
+        os.rename(str(library), str(moved))
+        roots[:] = [str(moved / "clothes")]
+        assert ClothesService.find_clothes_absolute_path(clothes) == str(moved / "clothes" / "socks" / "better_socks_low.mhclo"), \
+            "The asset was found in the moved library"
+        ObjectService.activate_blender_object(fixture.basemesh)
+        assert bpy.ops.mpfb.refit_human() == {'FINISHED'}
+
+
+def test_asset_outside_library_records_absolute_path(tmp_path, monkeypatch):
+    """A file which is not in the asset library can only be found again through its absolute path."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    for suffix in ("mhclo", "obj", "mhmat"):
+        shutil.copy(os.path.join(testdata, "better_socks_low." + suffix), str(tmp_path))
+    outside = tmp_path / "better_socks_low.mhclo"
+    general = dynamic_import("mpfb.entities.objectproperties", "GeneralObjectProperties")
+    monkeypatch.setattr(AssetService, "get_asset_roots", lambda asset_subdir="clothes": [])
+    with HumanFixture() as fixture, _ScenePropertyGuard() as guard:
+        guard.set_object_type("Clothes")
+        guard.set_asset_settings(fit_to_body=True, set_up_rigging=False,
+                                 delete_group=False, interpolate_weights=False)
+        assert bpy.ops.mpfb.load_clothes(filepath=str(outside)) == {'FINISHED'}
+        clothes = ObjectService.find_object_of_type_amongst_nearest_relatives(fixture.basemesh, "Clothes")
+        assert clothes is not None
+        assert general.get_value("asset_source_path", entity_reference=clothes) == str(outside), \
+            "The exact path was recorded, as the library cannot find this file"
+        assert ClothesService.find_clothes_absolute_path(clothes) == str(outside)
