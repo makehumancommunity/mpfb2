@@ -1,8 +1,10 @@
 import bpy, os, json, shutil
 import pytest
 from bpy.props import FloatProperty
+from mathutils import Matrix
 from pytest import approx
 from .. import AssetService
+from .. import ClothesService
 from .. import FaceService
 from .. import ObjectService
 from .. import HumanService
@@ -561,3 +563,516 @@ def test_serialize_human_with_generated_rigify_human_toes_infers_human_toes():
         assert rig == "rigify.human_toes", f"Expected 'rigify.human_toes', got {rig!r}"
     finally:
         _cleanup_named_with_relatives(basemesh_name)
+
+
+# --- HumanService.change_rig() ----------------------------------------------------------------
+
+SETUP_HELPERS_PROPERTIES = dynamic_import("mpfb.ui.rigging.standardrig.standardrigpanel", "SETUP_HELPERS_PROPERTIES")
+RigHelpersProperties = dynamic_import("mpfb.ui.rigging.standardrig", "RigHelpersProperties")
+
+# One bone name which only exists in each of the standard rigs used by the tests below, so that the
+# presence of a vertex group with that name says which rig last weighted a mesh.
+DEFAULT_RIG_ONLY_BONE = "upperarm01.L"
+GAME_ENGINE_RIG_ONLY_BONE = "upperarm_l"
+
+SUBRIG_DEFINITION = {
+    "version": 100,
+    "is_subrig": True,
+    "rigify_ui": None,
+    "bones": {
+        "socks_helper": {
+            "parent": "",
+            "head": {"strategy": "MEAN", "vertex_indices": [234], "default_position": [0.0, 0.0, 0.0]},
+            "tail": {"strategy": "MEAN", "vertex_indices": [456], "default_position": [0.0, 0.0, 0.1]},
+            "roll": 0.0,
+            "use_connect": False,
+            "use_local_location": True,
+            "use_inherit_rotation": True,
+            "inherit_scale": "FULL",
+            "rigify": {},
+            "constraints": []
+            }
+        }
+    }
+"""A minimal sub-rig for the socks fixture: one bone spanning two of its own vertices.
+
+Written out beside a copy of the asset so that the sub-rig tests do not depend on an asset pack
+which happens to ship an .mpfbskel. The vertex indices are the lowest and highest vertex of
+better_socks_low.obj, so the bone has a real length whatever the socks were fitted to."""
+
+
+def _copy_socks_to(dest_dir):
+    """Copy the socks fixture into dest_dir and return the path of the copied mhclo."""
+    testdata = LocationService.get_mpfb_test("testdata")
+    for name in ["better_socks_low.obj", "better_socks_low.mhclo", "better_socks_low.mhmat"]:
+        shutil.copy(os.path.join(testdata, name), str(dest_dir))
+    return os.path.join(str(dest_dir), "better_socks_low.mhclo")
+
+
+def _equip_socks(basemesh, mhclo_file):
+    """Equip the socks onto the character, recorded the way the load-from-file operator records it.
+
+    add_mhclo_asset() only writes the asset source fragment, which is enough to find an asset in the
+    library but not one in a test directory. The load clothes operator calls record_asset_source()
+    for exactly that reason, and change_rig() needs the asset to be findable.
+    """
+    clothes = HumanService.add_mhclo_asset(mhclo_file, basemesh, asset_type="Clothes", subdiv_levels=0)
+    assert clothes is not None
+    ClothesService.record_asset_source(clothes, mhclo_file, asset_type="Clothes")
+    return clothes
+
+
+def _group_names(mesh_object):
+    return set(str(group.name) for group in mesh_object.vertex_groups)
+
+
+def _weights_by_group(mesh_object):
+    """Every non-empty vertex group of the mesh as {group name: {vertex index: weight}}."""
+    index_to_name = {int(group.index): str(group.name) for group in mesh_object.vertex_groups}
+    weights = dict()
+    for vertex in mesh_object.data.vertices:
+        for group in vertex.groups:
+            name = index_to_name[int(group.group)]
+            if group.weight > 0.0:
+                weights.setdefault(name, dict())[vertex.index] = group.weight
+    return weights
+
+
+def _armature_names():
+    return set(str(obj.name) for obj in bpy.data.objects if obj.type == "ARMATURE")
+
+
+def test_change_rig_between_two_standard_rigs():
+    """HumanService.change_rig() -- from one standard rig to another"""
+    basemesh = HumanService.create_human()
+    armatures_before = _armature_names()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+    assert DEFAULT_RIG_ONLY_BONE in _group_names(basemesh)
+
+    old_rig_name = old_rig.name
+    old_rig_pointer = old_rig.as_pointer()
+    old_bone_names = set(str(bone.name) for bone in old_rig.data.bones)
+
+    report = HumanService.change_rig(basemesh, "game_engine")
+
+    assert report["performed"], report["error"]
+    new_rig = report["new_rig"]
+    assert new_rig is not None
+    assert new_rig.as_pointer() != old_rig_pointer
+    assert basemesh.parent is new_rig
+    assert old_rig_name in report["removed_objects"]
+
+    # The old armature is the only one which went, and the new one the only one which came
+    assert _armature_names() == armatures_before | {str(new_rig.name)}
+
+    groups = _group_names(basemesh)
+    assert GAME_ENGINE_RIG_ONLY_BONE in groups
+    assert DEFAULT_RIG_ONLY_BONE not in groups
+
+    # No vertex group named after a bone which only the old rig had
+    new_bone_names = set(str(bone.name) for bone in new_rig.data.bones)
+    assert not groups & (old_bone_names - new_bone_names)
+
+    modifiers = [modifier for modifier in basemesh.modifiers if modifier.type == "ARMATURE"]
+    assert len(modifiers) == 1
+    assert modifiers[0].object is new_rig
+
+
+def test_change_rig_keeps_vertex_groups_which_are_not_the_rigs():
+    """HumanService.change_rig() -- body, joint, delete and user made vertex groups survive"""
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+
+    basemesh.vertex_groups.new(name="Delete.something")
+    basemesh.vertex_groups.new(name="my own group")
+
+    before = _group_names(basemesh)
+    assert "body" in before
+    assert "joint-l-ankle" in before
+
+    report = HumanService.change_rig(basemesh, "cmu_mb")
+    assert report["performed"], report["error"]
+
+    after = _group_names(basemesh)
+    for name in ["body", "joint-l-ankle", "helper-tights", "Delete.something", "my own group"]:
+        assert name in after, name + " should have survived the rig change"
+
+
+def test_change_rig_rigs_child_mesh_as_if_it_had_been_equipped_on_the_new_rig(tmp_path):
+    """HumanService.change_rig() -- a child mesh ends up weighted exactly as on a fresh character"""
+    mhclo_file = _copy_socks_to(tmp_path)
+
+    changed_basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(changed_basemesh, "default") is not None
+    changed_socks = _equip_socks(changed_basemesh, mhclo_file)
+
+    report = HumanService.change_rig(changed_basemesh, "game_engine")
+    assert report["performed"], report["error"]
+    assert report["unresolved_assets"] == []
+
+    fresh_basemesh = HumanService.create_human()
+    fresh_rig = HumanService.add_builtin_rig(fresh_basemesh, "game_engine")
+    assert fresh_rig is not None
+    fresh_socks = _equip_socks(fresh_basemesh, mhclo_file)
+
+    assert changed_socks.parent is report["new_rig"]
+    assert [modifier.object for modifier in changed_socks.modifiers if modifier.type == "ARMATURE"] \
+        == [report["new_rig"]]
+
+    changed_weights = _weights_by_group(changed_socks)
+    fresh_weights = _weights_by_group(fresh_socks)
+
+    assert set(changed_weights) == set(fresh_weights)
+
+    for name, vertices in fresh_weights.items():
+        assert set(changed_weights[name]) == set(vertices), "Differing vertices in group " + name
+        for index, weight in vertices.items():
+            assert changed_weights[name][index] == approx(weight), \
+                "Differing weight in group " + name + " vertex " + str(index)
+
+
+def test_change_rig_recreates_the_subrig_of_a_child_mesh(tmp_path):
+    """HumanService.change_rig() -- an asset with a sub-rig gets a new one, and loses the old"""
+    mhclo_file = _copy_socks_to(tmp_path)
+    with open(os.path.splitext(mhclo_file)[0] + ".mpfbskel", "w", encoding="utf-8") as handle:
+        json.dump(SUBRIG_DEFINITION, handle)
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+    socks = _equip_socks(basemesh, mhclo_file)
+
+    old_subrig = socks.parent
+    assert old_subrig is not None and old_subrig.type == "ARMATURE", \
+        "The socks should have been parented to a sub-rig, but their parent is " + repr(socks.parent)
+    assert "socks_helper" in old_subrig.data.bones, \
+        "The sub-rig has these bones: " + repr([bone.name for bone in old_subrig.data.bones])
+    old_subrig_name = old_subrig.name
+    old_subrig_pointer = old_subrig.as_pointer()
+
+    report = HumanService.change_rig(basemesh, "game_engine")
+    assert report["performed"], report["error"]
+
+    new_subrig = socks.parent
+    assert new_subrig is not None and new_subrig.type == "ARMATURE", \
+        "The socks should have been parented to a new sub-rig, but their parent is " + repr(socks.parent)
+    assert new_subrig.as_pointer() != old_subrig_pointer, "The old sub-rig is still the parent"
+    assert "socks_helper" in new_subrig.data.bones, \
+        "The new sub-rig has these bones: " + repr([bone.name for bone in new_subrig.data.bones])
+    assert new_subrig.parent is report["new_rig"]
+    assert old_subrig_name in report["removed_objects"]
+    assert ObjectService.object_is_subrig(new_subrig)
+
+
+def test_change_rig_reports_a_child_mesh_it_cannot_resolve():
+    """HumanService.change_rig() -- an asset with no findable mhclo is parented but not weighted"""
+    testdata = LocationService.get_mpfb_test("testdata")
+    mhclo_file = os.path.join(testdata, "better_socks_low.mhclo")
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+
+    # Deliberately loaded without recording a resolvable source, as a library asset whose pack has
+    # since been uninstalled would be
+    socks = HumanService.add_mhclo_asset(mhclo_file, basemesh, asset_type="Clothes", subdiv_levels=0)
+    assert socks is not None
+    if ClothesService.find_clothes_absolute_path(socks) is not None:
+        pytest.skip("The socks fixture is reachable from the asset library on this machine")
+
+    recorder = _ReportRecorder()
+    report = HumanService.change_rig(basemesh, "game_engine", operator=recorder)
+
+    assert report["performed"], report["error"]
+    assert report["unresolved_assets"] == [socks.name]
+    assert recorder.warnings_containing(socks.name)
+
+    assert socks.parent is report["new_rig"]
+    assert GAME_ENGINE_RIG_ONLY_BONE not in _group_names(socks)
+    assert DEFAULT_RIG_ONLY_BONE not in _group_names(socks)
+
+    # The rest of the character still converted
+    assert GAME_ENGINE_RIG_ONLY_BONE in _group_names(basemesh)
+
+
+def test_change_rig_preserves_location_and_rig_name():
+    """HumanService.change_rig() -- a character away from the origin keeps its place and rig name"""
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    old_rig.name = old_rig.data.name = "Someone.rig"
+    old_rig.location = (1.5, -2.25, 0.75)
+
+    report = HumanService.change_rig(basemesh, "cmu_mb")
+    assert report["performed"], report["error"]
+
+    new_rig = report["new_rig"]
+    assert new_rig.name == "Someone.rig"
+    assert tuple(new_rig.location) == approx((1.5, -2.25, 0.75))
+    assert tuple(basemesh.location) == approx((0.0, 0.0, 0.0))
+
+    bpy.context.view_layer.update()
+    assert tuple(basemesh.matrix_world.translation) == approx((1.5, -2.25, 0.75))
+
+
+def test_change_rig_leaves_the_new_rig_at_rest():
+    """HumanService.change_rig() -- a pose on the old rig is discarded"""
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    pose_bone = RigService.find_pose_bone_by_name("upperarm02.L", old_rig)
+    assert pose_bone is not None
+    pose_bone.rotation_mode = "XYZ"
+    pose_bone.rotation_euler = (0.5, 0.0, 0.0)
+
+    report = HumanService.change_rig(basemesh, "default_no_toes")
+    assert report["performed"], report["error"]
+
+    for bone in report["new_rig"].pose.bones:
+        assert bone.matrix_basis == Matrix.Identity(4), "Bone " + bone.name + " is posed"
+
+
+def test_change_rig_to_an_unknown_rig_leaves_the_character_unchanged():
+    """HumanService.change_rig() -- a failed precondition changes nothing"""
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    groups_before = _group_names(basemesh)
+    recorder = _ReportRecorder()
+
+    report = HumanService.change_rig(basemesh, "no_such_rig", operator=recorder)
+
+    assert not report["performed"]
+    assert report["error"]
+    assert [rtype for (rtype, _) in recorder.reports] == ["ERROR"]
+    assert basemesh.parent is old_rig
+    assert _group_names(basemesh) == groups_before
+    assert old_rig.name in bpy.data.objects
+
+
+def test_change_rig_without_a_rig_is_refused():
+    """HumanService.change_rig() -- a character with no rig has no rig to change"""
+    basemesh = HumanService.create_human()
+    recorder = _ReportRecorder()
+
+    report = HumanService.change_rig(basemesh, "default", operator=recorder)
+
+    assert not report["performed"]
+    assert "no rig" in str(report["error"])
+    assert basemesh.parent is None
+
+
+def test_change_rig_reapplies_helpers_whose_type_still_matches():
+    """HumanService.change_rig() -- recorded helpers are rebuilt when the settings still match"""
+    scene = bpy.context.scene
+    SETUP_HELPERS_PROPERTIES.set_value("arm_helpers_type", "LOWERUPPER", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("leg_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("finger_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("eye_ik", False, entity_reference=scene)
+
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    ObjectService.activate_blender_object(old_rig, deselect_all=True)
+    bpy.ops.mpfb.add_helpers()
+    assert RigHelpersProperties.get_value("arm_mode", entity_reference=old_rig) == "LOWERUPPER"
+
+    report = HumanService.change_rig(basemesh, "default_no_toes")
+
+    assert report["performed"], report["error"]
+    assert report["reapplied_helpers"] == ["arm_mode"]
+    assert report["dropped_helpers"] == []
+    assert RigHelpersProperties.get_value("arm_mode", entity_reference=report["new_rig"]) == "LOWERUPPER"
+
+
+def test_change_rig_drops_helpers_which_cannot_be_reproduced():
+    """HumanService.change_rig() -- helpers are dropped when the settings no longer match"""
+    scene = bpy.context.scene
+    SETUP_HELPERS_PROPERTIES.set_value("arm_helpers_type", "LOWERUPPER", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("leg_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("finger_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("eye_ik", False, entity_reference=scene)
+
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    ObjectService.activate_blender_object(old_rig, deselect_all=True)
+    bpy.ops.mpfb.add_helpers()
+
+    # The user changed their mind about the helper type between applying and changing the rig
+    SETUP_HELPERS_PROPERTIES.set_value("arm_helpers_type", "ARMCHAIN", entity_reference=scene)
+
+    recorder = _ReportRecorder()
+    report = HumanService.change_rig(basemesh, "default_no_toes", operator=recorder)
+
+    assert report["performed"], report["error"]
+    assert report["reapplied_helpers"] == []
+    assert report["dropped_helpers"] == ["arm_mode"]
+    assert recorder.warnings_containing("arm_mode")
+    assert not RigHelpersProperties.get_value("arm_mode", entity_reference=report["new_rig"])
+
+
+def test_change_rig_to_a_non_helper_rig_drops_helpers():
+    """HumanService.change_rig() -- helpers cannot follow onto a rig which does not support them"""
+    scene = bpy.context.scene
+    SETUP_HELPERS_PROPERTIES.set_value("arm_helpers_type", "LOWERUPPER", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("leg_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("finger_helpers_type", "NONE", entity_reference=scene)
+    SETUP_HELPERS_PROPERTIES.set_value("eye_ik", False, entity_reference=scene)
+
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    ObjectService.activate_blender_object(old_rig, deselect_all=True)
+    bpy.ops.mpfb.add_helpers()
+
+    report = HumanService.change_rig(basemesh, "game_engine")
+
+    assert report["performed"], report["error"]
+    assert report["dropped_helpers"] == ["arm_mode"]
+    assert report["reapplied_helpers"] == []
+
+
+def _install_custom_rig(monkeypatch, tmp_path, name):
+    """Write a working custom rig into tmp_path and make AssetService report it as installed."""
+    rigs_dir = LocationService.get_mpfb_data("rigs")
+    rig_file = os.path.join(str(tmp_path), name + ".json")
+    shutil.copy(os.path.join(rigs_dir, "standard", "rig.default.json"), rig_file)
+    shutil.copy(os.path.join(rigs_dir, "standard", "weights.default.json"),
+                os.path.join(str(tmp_path), "weights." + name + ".json"))
+
+    custom_rigs = [{"name": name, "path": rig_file, "identifying_bones": []}]
+    monkeypatch.setattr(AssetService, "get_custom_rigs", lambda use_cache=True: custom_rigs)
+    return rig_file
+
+
+def test_change_rig_to_and_from_a_custom_rig(monkeypatch, tmp_path):
+    """HumanService.change_rig() -- a custom rig works as both target and source"""
+    _install_custom_rig(monkeypatch, tmp_path, "unit_test_rig")
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "game_engine") is not None
+
+    to_custom = HumanService.change_rig(basemesh, "custom.unit_test_rig")
+    assert to_custom["performed"], to_custom["error"]
+    assert DEFAULT_RIG_ONLY_BONE in _group_names(basemesh)
+    assert GAME_ENGINE_RIG_ONLY_BONE not in _group_names(basemesh)
+
+    from_custom = HumanService.change_rig(basemesh, "game_engine")
+    assert from_custom["performed"], from_custom["error"]
+    assert GAME_ENGINE_RIG_ONLY_BONE in _group_names(basemesh)
+    assert DEFAULT_RIG_ONLY_BONE not in _group_names(basemesh)
+
+
+def test_change_rig_to_a_missing_custom_rig_is_refused(monkeypatch):
+    """HumanService.change_rig() -- a custom rig which is not installed is a failed precondition"""
+    monkeypatch.setattr(AssetService, "get_custom_rigs", lambda use_cache=True: [])
+
+    basemesh = HumanService.create_human()
+    old_rig = HumanService.add_builtin_rig(basemesh, "default")
+    assert old_rig is not None
+
+    report = HumanService.change_rig(basemesh, "custom.no_such_rig")
+
+    assert not report["performed"]
+    assert basemesh.parent is old_rig
+
+
+def test_change_rig_to_rigify_with_generation():
+    """HumanService.change_rig() -- a rigify target can generate the full rig in one operation"""
+    if not SystemService.check_for_rigify():
+        pytest.skip("Rigify is not enabled in this Blender install")
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+
+    report = HumanService.change_rig(basemesh, "rigify.human", generate_rigify=True, meta_rig_action="hide")
+
+    assert report["performed"], report["error"]
+    assert ObjectService.object_is_generated_rigify_rig(report["new_rig"])
+    assert basemesh.parent is report["new_rig"]
+    assert "DEF-upper_arm.L" in _group_names(basemesh)
+    assert DEFAULT_RIG_ONLY_BONE not in _group_names(basemesh)
+
+
+def test_change_rig_to_rigify_without_generation():
+    """HumanService.change_rig() -- with generation off, only the meta rig is created"""
+    if not SystemService.check_for_rigify():
+        pytest.skip("Rigify is not enabled in this Blender install")
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+
+    report = HumanService.change_rig(basemesh, "rigify.human", generate_rigify=False)
+
+    assert report["performed"], report["error"]
+    assert not ObjectService.object_is_generated_rigify_rig(report["new_rig"])
+    assert ObjectService.object_is_rigify_metarig(report["new_rig"], check_bones=True)
+    assert basemesh.parent is report["new_rig"]
+
+
+def test_change_rig_away_from_generated_rigify_removes_the_leftovers():
+    """HumanService.change_rig() -- the generated rig, its meta rig, widgets and DEF groups all go"""
+    if not SystemService.check_for_rigify():
+        pytest.skip("Rigify is not enabled in this Blender install")
+
+    basemesh = HumanService.create_human()
+    armatures_before = _armature_names()
+    meta_rig = HumanService.add_builtin_rig(basemesh, "rigify.human")
+    assert meta_rig is not None
+    generated = RigService.generate_rigify_rig(meta_rig, meta_rig_action="hide")
+    assert generated is not None
+
+    widget_collection = ObjectService._get_rigify_property(meta_rig.data, "rigify_widgets_collection")
+    assert widget_collection is not None
+    widget_names = [obj.name for obj in widget_collection.objects]
+    assert widget_names, "Rigify should have created widget objects"
+
+    meta_rig_name = meta_rig.name
+    generated_name = generated.name
+    generated_pointer = generated.as_pointer()
+
+    report = HumanService.change_rig(basemesh, "default")
+
+    assert report["performed"], report["error"]
+    assert meta_rig_name not in bpy.data.objects
+    assert meta_rig_name in report["removed_objects"]
+    assert generated_name in report["removed_objects"]
+
+    for name in widget_names:
+        assert name not in bpy.data.objects, "Widget " + name + " was left behind"
+
+    # The new rig inherits the name the generated rig had, so identity is checked by pointer
+    assert report["new_rig"].as_pointer() != generated_pointer
+    assert not ObjectService.object_is_generated_rigify_rig(report["new_rig"])
+    assert not [obj for obj in bpy.data.objects if ObjectService.object_is_generated_rigify_rig(obj)]
+    assert _armature_names() == armatures_before | {str(report["new_rig"].name)}
+
+    groups = _group_names(basemesh)
+    assert not [name for name in groups if name.startswith("DEF-")]
+    assert not [name for name in groups if name.startswith("mhmask-")]
+    assert DEFAULT_RIG_ONLY_BONE in groups
+
+
+def test_change_rig_away_from_a_meta_rig_does_not_keep_the_metarig_name():
+    """HumanService.change_rig() -- a name saying "metarig" is not carried onto a plain rig"""
+    if not SystemService.check_for_rigify():
+        pytest.skip("Rigify is not enabled in this Blender install")
+
+    basemesh = HumanService.create_human()
+    meta_rig = HumanService.add_builtin_rig(basemesh, "rigify.human")
+    assert meta_rig is not None
+    assert "metarig" in meta_rig.name
+
+    report = HumanService.change_rig(basemesh, "game_engine")
+
+    assert report["performed"], report["error"]
+    new_rig = report["new_rig"]
+    assert "metarig" not in new_rig.name, "the meta rig name was carried over: " + new_rig.name
+    assert RigService.identify_rig(new_rig) == "game_engine"
+    assert basemesh.parent is new_rig

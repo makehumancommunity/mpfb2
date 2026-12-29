@@ -1,0 +1,7 @@
+{
+    "type": "boolean",
+    "name": "change_import_weights",
+    "description": "Also import weights for the new rig and set up the corresponding vertex groups. Without this, the character is parented to the new rig but not deformed by it",
+    "label": "Import weights",
+    "default": true
+}

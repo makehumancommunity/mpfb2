@@ -29,6 +29,39 @@ _LOG = LogService.get_logger("services.humanservice")
 _EXISTING_PRESETS: list[str] | None = None
 """The cached names of the stored character presets, or None until the first scan."""
 
+ChangeRigReport = dict[str, Any]
+"""The report ``change_rig()`` returns.
+
+Keys are ``performed`` (bool, true when the rig was actually replaced), ``error`` (``str | None``,
+the reason nothing was done), ``new_rig`` (the deforming armature the character ended up with, or
+None), ``removed_objects`` (``list[str]``, names of the armatures and widgets that were deleted),
+``removed_vertex_groups`` (int), ``unresolved_assets`` (``list[str]``, names of child meshes whose
+mhclo could not be found, which were parented but not weighted), ``reapplied_helpers`` and
+``dropped_helpers`` (both ``list[str]`` of helper property names).
+
+An alias rather than a ``TypedDict`` to match the other service reports in MPFB, and because the
+operator renders it by looping over the list-valued keys rather than naming each one."""
+
+_HELPER_MODE_TO_SETTING: dict[str, str] = {
+    "arm_mode": "arm_helpers_type",
+    "leg_mode": "leg_helpers_type",
+    "finger_mode": "finger_helpers_type",
+    "eye_mode": "eye_ik",
+    }
+"""The helper type recorded on an armature, mapped to the scene setting it was taken from.
+
+``eye_mode`` is the odd one out: ``add_helpers`` stores the literal string ``"IK"`` rather than an
+enum value, so it compares against the ``eye_ik`` boolean rather than against an equal string."""
+
+_RIG_TYPES_WITH_HELPERS = ("default", "default_no_toes")
+"""The rig types for which rig helpers can be built. ``add_helpers`` refuses all others."""
+
+_RIG_OWNED_EXTRA_VERTEX_GROUPS = ("mhmask-subrig",)
+"""Vertex groups which belong to the rig but are named after no bone and appear in no weight file.
+
+``RigService.ensure_armature_modifier()`` creates ``mhmask-subrig`` on a mesh when it gives it a
+sub-rig modifier, so it has to be removed with the rig that owned the sub-rig."""
+
 
 class HumanService:
     """
@@ -1747,6 +1780,672 @@ class HumanService:
             RigService.ensure_armature_modifier(basemesh, armature_object)
 
         return armature_object
+
+    @staticmethod
+    def _failed_change_rig(report: ChangeRigReport, message: str,
+                           operator: bpy.types.Operator | None) -> ChangeRigReport:
+        """Record why change_rig() could not do what was asked, and hand the report back."""
+        report["error"] = message
+        _LOG.warn("Could not change the rig", message)
+        if operator is not None:
+            operator.report({'ERROR'}, message)
+        return report
+
+    @staticmethod
+    def _resolve_target_rig(rig_name: str) -> dict[str, Any]:
+        """Find the files the given target rig needs, and fail loudly if any of them is missing.
+
+        This is the precondition check change_rig() runs before it removes anything, so that a rig
+        which cannot be built does not leave a character stripped of the rig it had.
+
+        Args:
+            rig_name (str): A rig name as the rig panels spell it, so "default", "rigify.human" or
+                "custom.my_rig".
+
+        Returns:
+            dict[str, Any]: Keys "name" (the rig name as given), "short_name" (without the
+            "rigify."/"custom." prefix), "is_rigify", "is_custom" and "rig_file".
+
+        Raises:
+            ValueError: If no rig name was given, or a custom rig is not in the user library.
+            IOError: If the rig definition file does not exist.
+            NotImplementedError: If a rigify rig was asked for but Rigify is not enabled.
+        """
+        _LOG.enter()
+        rig_name = str(rig_name or "").strip()
+
+        if not rig_name:
+            raise ValueError("No target rig was given")
+
+        if rig_name.startswith("custom."):
+            short_name = rig_name[7:]
+            custom_rigs = {r["name"]: r for r in AssetService.get_custom_rigs()}
+            if short_name not in custom_rigs:
+                raise ValueError("Custom rig '" + short_name + "' was not found in the user library")
+            rig_file = str(custom_rigs[short_name]["path"])
+            if not os.path.isfile(rig_file):
+                raise IOError("Could not find the rig file: " + rig_file)
+            return {"name": rig_name, "short_name": short_name, "is_rigify": False,
+                    "is_custom": True, "rig_file": rig_file}
+
+        is_rigify = rig_name.startswith("rigify.")
+
+        if is_rigify and not SystemService.check_for_rigify():
+            raise NotImplementedError("Rigify is not available, please enable it to use rigify rigs")
+
+        short_name = rig_name[7:] if is_rigify else rig_name
+        rigs_subdir = os.path.join(LocationService.get_mpfb_data("rigs"), "rigify" if is_rigify else "standard")
+        rig_file = os.path.join(rigs_subdir, "rig." + short_name + ".json")
+
+        if not os.path.isfile(rig_file):
+            raise IOError("Could not find the rig file: " + rig_file)
+
+        return {"name": rig_name, "short_name": short_name, "is_rigify": is_rigify,
+                "is_custom": False, "rig_file": rig_file}
+
+    @staticmethod
+    def _rig_weight_files(rig_type: str) -> list[str]:
+        """List the weight files a rig of the given type would have loaded onto a base mesh.
+
+        Args:
+            rig_type (str): A rig type as RigService.identify_rig() reports it, so including the
+                "rigify_generated." form.
+
+        Returns:
+            list[str]: Candidate file paths, which may or may not exist.
+        """
+        _LOG.enter()
+        if not rig_type or "unknown" in rig_type:
+            return []
+
+        if rig_type.startswith("custom."):
+            short_name = rig_type[7:]
+            return [os.path.join(os.path.dirname(str(rig_info["path"])), "weights." + short_name + ".json")
+                    for rig_info in AssetService.get_custom_rigs()
+                    if rig_info["name"] == short_name]
+
+        rigs_dir = LocationService.get_mpfb_data("rigs")
+        files: list[str] = []
+
+        # A generated rigify rig carries the weights of the meta rig it was generated from.
+        for try_rig in RigService.get_rig_weight_fallbacks(rig_type.replace("rigify_generated", "rigify")):
+            is_rigify = try_rig.startswith("rigify.")
+            short_name = try_rig[7:] if is_rigify else try_rig
+            files.append(os.path.join(rigs_dir, "rigify" if is_rigify else "standard",
+                                      "weights." + short_name + ".json"))
+
+        return files
+
+    @staticmethod
+    def _add_weight_file_group_names(weights_file: str, names: set[str]) -> None:
+        """Add every vertex group name mentioned in the given weights file to the given set.
+
+        A missing or unreadable file is not an error: it only means that the file contributes no
+        names to the set of groups to look for.
+
+        Args:
+            weights_file (str): Path to an MHW-style json weights file.
+            names (set[str]): The set to add the group names to, modified in place.
+        """
+        if not weights_file or not os.path.isfile(weights_file):
+            return
+
+        try:
+            with open(weights_file, "r", encoding="utf-8") as json_file:
+                weights = json.load(json_file)
+        except (OSError, ValueError) as exception:
+            _LOG.warn("Could not read a weights file while looking for rig owned vertex groups",
+                      (weights_file, exception))
+            return
+
+        for name in weights.get("weights", {}):
+            names.add(str(name))
+
+    @staticmethod
+    def _protected_vertex_group_names() -> set[str]:
+        """The vertex groups which belong to the mesh rather than to any rig.
+
+        These are the body, helper and joint groups of the base mesh, plus the extra groups which
+        are created for the base mesh and for proxies. They are never removed when a rig is changed,
+        even if a rig happens to have a bone with the same name.
+        """
+        names = set(str(name) for name in ObjectService.get_base_mesh_vertex_group_definition())
+
+        for extra_groups in ALL_EXTRA_GROUPS.values():
+            names.update(str(name) for name in extra_groups)
+
+        return names
+
+    @staticmethod
+    def _collect_rig_owned_vertex_group_names(rig_objects: list[bpy.types.Object], rig_type: str,
+                                              mhclos: list[Mhclo]) -> set[str]:
+        """Work out which vertex groups on a character carry the weights of its current rig.
+
+        Matching group names against bone names alone is not enough: a weight file can map several
+        groups onto one bone, a generated rigify rig deforms through "DEF-" groups which its meta rig
+        does not have, and a mesh asset can ship weights of its own. The answer is therefore built
+        from the bones of every armature in the rig, the weight files the rig type would have loaded
+        and the weight files of each asset, minus the groups which belong to the mesh itself.
+
+        Args:
+            rig_objects (list[bpy.types.Object]): Every armature belonging to the current rig.
+            rig_type (str): The rig type as RigService.identify_rig() reports it.
+            mhclos (list[Mhclo]): The loaded mhclo of each child mesh asset which could be resolved.
+
+        Returns:
+            set[str]: The names of the vertex groups which the rig owns.
+        """
+        _LOG.enter()
+        names: set[str] = set(_RIG_OWNED_EXTRA_VERTEX_GROUPS)
+
+        for rig_object in rig_objects:
+            for bone in typing.cast(bpy.types.Armature, rig_object.data).bones:
+                names.add(str(bone.name))
+            names.update(str(name) for name in RigService.get_extra_bones(rig_object))
+
+        for weights_file in HumanService._rig_weight_files(rig_type):
+            HumanService._add_weight_file_group_names(weights_file, names)
+
+        asset_suffixes: list[str | None] = [None, "force"]
+        asset_suffixes += list(RigService.get_rig_weight_fallbacks(rig_type.replace("rigify_generated", "rigify")))
+
+        for mhclo in mhclos:
+            for suffix in asset_suffixes:
+                HumanService._add_weight_file_group_names(mhclo.get_weights_filename(suffix), names)
+
+        names -= HumanService._protected_vertex_group_names()
+
+        _LOG.dump("Vertex groups owned by the current rig", sorted(names))
+
+        return names
+
+    @staticmethod
+    def _collect_rig_objects(deform_rig: bpy.types.Object,
+                             extra_rig: bpy.types.Object | None = None) -> list[bpy.types.Object]:
+        """Collect every armature object which belongs to a character's current rig.
+
+        This is the main rig, its sub-rigs, and -- when rigify is involved -- the counterpart of a
+        generated rig or of a meta rig. Rigify leaves the meta rig and the generated rig as two
+        separate objects which are not necessarily each other's relatives, so the links Rigify keeps
+        between them are followed in both directions.
+
+        Args:
+            deform_rig (bpy.types.Object): The armature which actually deforms the meshes.
+            extra_rig (bpy.types.Object | None): Another armature known to belong to the character,
+                typically the one a search for a "Skeleton" relative turned up.
+
+        Returns:
+            list[bpy.types.Object]: The armature objects, with deform_rig first.
+        """
+        _LOG.enter()
+        objects: list[bpy.types.Object] = []
+
+        def add(candidate: bpy.types.Object | None) -> None:
+            if candidate is not None and candidate.type == "ARMATURE" and candidate not in objects:
+                objects.append(candidate)
+
+        add(deform_rig)
+        add(extra_rig)
+
+        for armature_object in ObjectService.find_related_skeletons(deform_rig, only_children=True):
+            add(armature_object)
+
+        if extra_rig is not None:
+            for armature_object in ObjectService.find_related_skeletons(extra_rig, only_children=True):
+                add(armature_object)
+
+        # The list grows while it is walked, so that a meta rig found via a generated rig also gets
+        # its own sub-rigs and counterparts collected.
+        index = 0
+        while index < len(objects):
+            armature_object = objects[index]
+            index += 1
+
+            if ObjectService.object_is_generated_rigify_rig(armature_object):
+                add(ObjectService.find_rigify_metarig_by_rig(armature_object))
+            else:
+                add(ObjectService.find_rigify_rig_by_metarig(armature_object))
+
+            for child_rig in ObjectService.find_related_skeletons(armature_object, only_children=True):
+                add(child_rig)
+
+        _LOG.debug("Armatures belonging to the current rig", objects)
+
+        return objects
+
+    @staticmethod
+    def _remove_rig_objects(rig_objects: list[bpy.types.Object], report: ChangeRigReport) -> None:
+        """Delete the given armatures, and the widget objects a generated rigify rig left behind.
+
+        Widgets are not found by name. Rigify stores the collection it keeps them in on the meta rig
+        as "rigify_widgets_collection", which is read through ObjectService._get_rigify_property()
+        because Rigify versions differ in whether it is an RNA property or an ID property.
+
+        Args:
+            rig_objects (list[bpy.types.Object]): The armatures to remove.
+            report (ChangeRigReport): The report to record the removed object names in.
+        """
+        _LOG.enter()
+        widget_collections: list[bpy.types.Collection] = []
+
+        for armature_object in rig_objects:
+            collection = ObjectService._get_rigify_property(armature_object.data, "rigify_widgets_collection")  # pylint: disable=W0212
+            if collection is not None and collection not in widget_collections:
+                widget_collections.append(collection)
+
+        # Removing an object leaves its data behind with no users, which both clutters the file and
+        # keeps the name occupied, so that the replacement rig would be called "Name.rig.001". The
+        # data is noted down by name rather than by reference, because several objects can share one
+        # datablock and because blender frees some of them along with the last object which used it,
+        # either of which makes a kept reference dangle.
+        orphaned_data: list[tuple[str, str]] = []
+
+        def note_data(blender_object: bpy.types.Object) -> None:
+            data_block = blender_object.data
+            if isinstance(data_block, bpy.types.Armature):
+                orphaned_data.append(("armatures", str(data_block.name)))
+            elif isinstance(data_block, bpy.types.Mesh):
+                orphaned_data.append(("meshes", str(data_block.name)))
+
+        for armature_object in rig_objects:
+            report["removed_objects"].append(str(armature_object.name))
+            note_data(armature_object)
+            bpy.data.objects.remove(armature_object, do_unlink=True)
+
+        for collection in widget_collections:
+            for widget in list(collection.objects):
+                report["removed_objects"].append(str(widget.name))
+                note_data(widget)
+                bpy.data.objects.remove(widget, do_unlink=True)
+
+            if not collection.objects and not collection.children:
+                bpy.data.collections.remove(collection)
+
+        for kind, name in orphaned_data:
+            collection_of_kind = getattr(bpy.data, kind)
+            data_block = collection_of_kind.get(name)
+
+            # Shared data, for example of a linked duplicate of the rig, still has users and stays
+            if data_block is not None and data_block.users == 0:
+                collection_of_kind.remove(data_block)
+
+    @staticmethod
+    def _remove_rig_vertex_groups(mesh_object: bpy.types.Object, group_names: set[str]) -> int:
+        """Remove the named vertex groups from the given mesh, and say how many went away.
+
+        Args:
+            mesh_object (bpy.types.Object): The mesh to remove vertex groups from.
+            group_names (set[str]): The names to remove, as computed by
+                _collect_rig_owned_vertex_group_names().
+
+        Returns:
+            int: The number of vertex groups which were actually removed.
+        """
+        removed = 0
+
+        for name in group_names:
+            if name.startswith("Delete."):
+                # A delete group describes which part of the body an asset hides, so it survives a
+                # rig change even in the unlikely event that a bone shares its name.
+                continue
+
+            vertex_group = mesh_object.vertex_groups.get(name)
+
+            if vertex_group is not None:
+                mesh_object.vertex_groups.remove(vertex_group)
+                removed += 1
+
+        return removed
+
+    @staticmethod
+    def _remove_armature_modifiers(mesh_object: bpy.types.Object) -> None:
+        """Remove every armature modifier from the given mesh, leaving its other modifiers alone.
+
+        The modifiers are removed rather than retargeted so that the new rig is set up from nothing,
+        exactly as it would have been if the asset had been equipped onto this rig in the first
+        place. The mask modifiers which hide the body under clothes are not touched.
+        """
+        for modifier in list(mesh_object.modifiers):
+            if modifier.type == 'ARMATURE':
+                mesh_object.modifiers.remove(modifier)
+
+    @staticmethod
+    def _move_to_same_collections(blender_object: bpy.types.Object, reference_object: bpy.types.Object) -> None:
+        """Link the given object into the collections of the reference object, and no others.
+
+        A new armature is created in whichever collection happens to be active, which is not
+        necessarily the one the character lives in.
+        """
+        target_collections = list(reference_object.users_collection)
+
+        if not target_collections or list(blender_object.users_collection) == target_collections:
+            return
+
+        for collection in list(blender_object.users_collection):
+            collection.objects.unlink(blender_object)
+
+        for collection in target_collections:
+            collection.objects.link(blender_object)
+
+    @staticmethod
+    def _capture_helper_modes(armature_object: bpy.types.Object) -> dict[str, str]:
+        """Read the rig helper types recorded on the given armature.
+
+        Only the helper *type* is recorded. The parenting strategy and the other sub-settings are
+        read from the scene when the helpers are applied and never stored, so a recorded type says
+        which helpers existed but not exactly how they were built.
+        """
+        from ..ui.rigging.standardrig import RigHelpersProperties  # pylint: disable=C0415
+
+        return {key: str(RigHelpersProperties.get_value(key, entity_reference=armature_object) or "")
+                for key in _HELPER_MODE_TO_SETTING}
+
+    @staticmethod
+    def _reapply_helpers(armature_object: bpy.types.Object, helper_modes: dict[str, str],
+                         old_rig_type: str, new_rig_type: str, report: ChangeRigReport, *,
+                         operator: bpy.types.Operator | None = None) -> None:
+        """Rebuild the rig helpers which the new rig can reproduce, and report the ones it cannot.
+
+        A helper group is rebuilt only when both the old and the new rig are rigs which support
+        helpers at all, and when the helper type recorded on the old armature still equals the
+        corresponding scene setting. Everything else is dropped, because the sub-settings the
+        helpers were originally built with were never recorded and cannot be recovered.
+
+        Args:
+            armature_object (bpy.types.Object): The new armature to build the helpers on.
+            helper_modes (dict[str, str]): The helper types recorded on the old armature.
+            old_rig_type (str): The rig type the character had.
+            new_rig_type (str): The rig type the character now has.
+            report (ChangeRigReport): The report to record rebuilt and dropped helpers in.
+            operator (bpy.types.Operator | None): Operator to warn through. Default is None.
+        """
+        _LOG.enter()
+        recorded = {key: value for key, value in helper_modes.items() if value}
+
+        if not recorded:
+            return
+
+        if old_rig_type not in _RIG_TYPES_WITH_HELPERS or new_rig_type not in _RIG_TYPES_WITH_HELPERS:
+            report["dropped_helpers"].extend(sorted(recorded))
+            message = ("Rig helpers were dropped, since they are only supported for the default rigs: "
+                       + ", ".join(sorted(recorded)))
+            _LOG.warn(message)
+            if operator is not None:
+                operator.report({'WARNING'}, message)
+            return
+
+        from ..ui.rigging.standardrig import RigHelpersProperties  # pylint: disable=C0415
+        from ..ui.rigging.standardrig.standardrigpanel import SETUP_HELPERS_PROPERTIES  # pylint: disable=C0415
+        from ..entities.rigging.righelpers.armhelpers.armhelpers import ArmHelpers  # pylint: disable=C0415
+        from ..entities.rigging.righelpers.leghelpers.leghelpers import LegHelpers  # pylint: disable=C0415
+        from ..entities.rigging.righelpers.fingerhelpers.fingerhelpers import FingerHelpers  # pylint: disable=C0415
+        from ..entities.rigging.righelpers.eyehelpers.eyehelpers import EyeHelpers  # pylint: disable=C0415
+
+        settings = SETUP_HELPERS_PROPERTIES.as_dict(entity_reference=bpy.context.scene)
+
+        ObjectService.deselect_and_deactivate_all()
+        ObjectService.activate_blender_object(armature_object)
+
+        # The helper classes switch modes through operators, which act on the active object.
+        if bpy.context.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT', toggle=False)
+
+        for key in ("arm_mode", "leg_mode", "finger_mode", "eye_mode"):
+            recorded_type = recorded.get(key)
+
+            if not recorded_type:
+                continue
+
+            setting_name = _HELPER_MODE_TO_SETTING[key]
+
+            if key == "eye_mode":
+                # add_helpers records the literal "IK" rather than an enum value here.
+                matches = bool(settings.get(setting_name))
+            else:
+                matches = str(settings.get(setting_name) or "") == recorded_type
+
+            if not matches:
+                report["dropped_helpers"].append(key)
+                continue
+
+            if key == "arm_mode":
+                for side in ("left", "right"):
+                    ArmHelpers.get_instance(side, settings).apply_ik(armature_object)
+            elif key == "leg_mode":
+                for side in ("left", "right"):
+                    LegHelpers.get_instance(side, settings).apply_ik(armature_object)
+            elif key == "finger_mode":
+                for side in ("left", "right"):
+                    FingerHelpers.get_instance(side, settings).apply_ik(armature_object)
+            else:
+                EyeHelpers.get_instance(settings).apply_ik(armature_object)
+
+            RigHelpersProperties.set_value(key, recorded_type, entity_reference=armature_object)
+            report["reapplied_helpers"].append(key)
+
+        if report["reapplied_helpers"]:
+            RigService.normalize_rotation_mode(armature_object)
+
+        if report["dropped_helpers"]:
+            message = ("Rig helpers were dropped, since the current helper settings no longer match "
+                       "what they were built with: " + ", ".join(report["dropped_helpers"]))
+            _LOG.warn(message)
+            if operator is not None:
+                operator.report({'WARNING'}, message)
+
+    @staticmethod
+    def change_rig(blender_object: bpy.types.Object | None, rig_name: str, *,
+                   import_weights: bool = True, generate_rigify: bool = True,
+                   meta_rig_action: str = "hide", generated_rig_name: str = "",
+                   operator: bpy.types.Operator | None = None) -> ChangeRigReport:
+        """Replace the rig of an existing character with another rig.
+
+        The result is meant to be equivalent to having chosen the new rig before equipping the
+        character's assets: the old rig and the vertex groups which carried its weights are removed,
+        the new rig is fitted to the current shape of the base mesh, and every child mesh is rigged
+        the same way it would have been at load time, including sub-rig import and custom weights.
+
+        Things which cannot be carried over are lost: the pose is reset, hand-painted weights and
+        manual changes to the old rig are discarded, and rig helpers survive only when the new rig
+        can reproduce them. The report says which assets and helpers were affected.
+
+        All preconditions are checked before anything is removed, so a target rig which cannot be
+        built leaves the character untouched. The one exception is rigify generation, which is no
+        more reversible here than it is in mpfb.add_rigify_rig.
+
+        Args:
+            blender_object (bpy.types.Object | None): Any object of the character: the base mesh,
+                the body proxy or the rig.
+            rig_name (str): The target rig, spelled as the rig panels spell it, so "default",
+                "rigify.human" or "custom.my_rig".
+            import_weights (bool): Whether to load weights for the new rig. Default is True.
+            generate_rigify (bool): For a rigify target, whether to also generate the full rig in
+                the same operation. Default is True.
+            meta_rig_action (str): What to do with the meta rig after generation, one of "keep",
+                "hide" or "delete". Default is "hide".
+            generated_rig_name (str): Name to give a generated rigify rig. Defaults to the name the
+                old rig had, unless that was an un-generated meta rig.
+            operator (bpy.types.Operator | None): The operator calling this, used for reporting.
+                Default is None.
+
+        Returns:
+            ChangeRigReport: What was done, or why nothing was done. Check "performed" first.
+        """
+        _LOG.enter()
+        report: ChangeRigReport = {
+            "performed": False,
+            "error": None,
+            "new_rig": None,
+            "removed_objects": [],
+            "removed_vertex_groups": 0,
+            "unresolved_assets": [],
+            "reapplied_helpers": [],
+            "dropped_helpers": [],
+            }
+
+        basemesh = ObjectService.find_object_of_type_amongst_nearest_relatives(blender_object, "Basemesh")
+
+        if basemesh is None:
+            return HumanService._failed_change_rig(
+                report, "Could not find a base mesh amongst the relatives of the given object", operator)
+
+        old_rig = ObjectService.find_object_of_type_amongst_nearest_relatives(blender_object, "Skeleton")
+
+        if old_rig is None:
+            return HumanService._failed_change_rig(
+                report, "The character has no rig, so there is no rig to change", operator)
+
+        # The meshes hang off whichever armature deforms them, which for a generated rigify rig is
+        # not the meta rig that a search for a skeleton relative may have found.
+        deform_rig = old_rig
+        if basemesh.parent is not None and basemesh.parent.type == "ARMATURE":
+            deform_rig = basemesh.parent
+
+        try:
+            target = HumanService._resolve_target_rig(rig_name)
+        except (ValueError, IOError, NotImplementedError) as exception:
+            return HumanService._failed_change_rig(report, str(exception), operator)
+
+        rig_objects = HumanService._collect_rig_objects(deform_rig, old_rig)
+        old_rig_type = RigService.identify_rig(deform_rig)
+
+        _LOG.debug("Changing rig (old type, new name)", (old_rig_type, target["name"]))
+
+        # Resolve every asset before anything is removed. An asset which cannot be resolved is not
+        # fatal: it ends up parented to the new rig but unweighted, and is named in the report.
+        assets: list[tuple[bpy.types.Object, Mhclo | None]] = []
+
+        for child in ObjectService.find_related_mesh_assets(deform_rig, only_children=True):
+            mhclo: Mhclo | None = None
+            mhclo_path = ClothesService.find_clothes_absolute_path(child)
+
+            if mhclo_path and os.path.isfile(mhclo_path):
+                try:
+                    mhclo = Mhclo()
+                    mhclo.load(mhclo_path)  # pylint: disable=E1101
+                except (OSError, ValueError) as exception:
+                    _LOG.warn("Could not load the mhclo of a child mesh", (child.name, mhclo_path, exception))
+                    mhclo = None
+
+            if mhclo is None:
+                report["unresolved_assets"].append(str(child.name))
+
+            assets.append((child, mhclo))
+
+        helper_modes = HumanService._capture_helper_modes(old_rig)
+        old_matrix = deform_rig.matrix_basis.copy()
+
+        # The name of the rig the character had is carried over to the rig it ends up with. An
+        # un-generated meta rig is the exception: its name says "metarig", which would be a lie on
+        # anything but another meta rig, so the new rig is left with the name it is created with.
+        old_rig_name: str | None = str(deform_rig.name)
+        if (ObjectService.object_is_rigify_metarig(deform_rig, check_bones=True)
+                and not ObjectService.object_is_generated_rigify_rig(deform_rig)):
+            old_rig_name = None
+
+        group_names = HumanService._collect_rig_owned_vertex_group_names(
+            rig_objects, old_rig_type, [mhclo for (_, mhclo) in assets if mhclo is not None])
+
+        if bpy.context.mode != 'OBJECT':
+            bpy.ops.object.mode_set(mode='OBJECT', toggle=False)
+
+        # --- Remove the old rig -------------------------------------------------------------
+
+        for mesh_object in [basemesh] + [asset for (asset, _) in assets]:
+            HumanService._remove_armature_modifiers(mesh_object)
+            report["removed_vertex_groups"] += HumanService._remove_rig_vertex_groups(mesh_object, group_names)
+
+        for asset, _ in assets:
+            asset.parent = None
+            asset.matrix_parent_inverse.identity()
+            asset.location = (0.0, 0.0, 0.0)
+
+        basemesh.parent = None
+        basemesh.matrix_parent_inverse.identity()
+        # Adding a rig moves the base mesh's location onto the armature, so put it back first.
+        basemesh.location = old_matrix.to_translation()
+
+        HumanService._remove_rig_objects(rig_objects, report)
+
+        # --- Set up the new rig -------------------------------------------------------------
+
+        ObjectService.deselect_and_deactivate_all()
+        ObjectService.activate_blender_object(basemesh)
+
+        if target["is_custom"]:
+            new_rig = HumanService.add_custom_rig(basemesh, target["name"],
+                                                  import_weights=import_weights, operator=operator)
+        else:
+            new_rig = HumanService.add_builtin_rig(basemesh, target["name"],
+                                                   import_weights=import_weights, operator=operator)
+
+        if new_rig is None:
+            return HumanService._failed_change_rig(
+                report, "The new rig could not be created, so the character is now left without a rig. "
+                        "Undo to get the old rig back.", operator)
+
+        HumanService._move_to_same_collections(new_rig, basemesh)
+        new_rig.matrix_basis = old_matrix.copy()
+
+        if not target["is_rigify"] and old_rig_name and new_rig.name != old_rig_name:
+            # ensure_unique_name() would count the new rig's own name as taken, so only ask it for a
+            # name when the new rig has not already been given the one the old rig had.
+            new_name = ObjectService.ensure_unique_name(old_rig_name)
+            new_rig.name = typing.cast(bpy.types.Armature, new_rig.data).name = new_name
+
+        for asset, mhclo in assets:
+            if mhclo is None:
+                asset.parent = new_rig
+                asset.matrix_parent_inverse.identity()
+                continue
+
+            _LOG.debug("Setting up rigging for child mesh", asset.name)
+            ClothesService.set_up_rigging(basemesh, asset, new_rig, mhclo,
+                                          interpolate_weights=True, import_subrig=True,
+                                          import_weights=import_weights)
+
+            if ObjectService.object_is(asset, "Proxymeshes"):
+                HumanService._proxy_corrective(asset)
+
+        final_rig = new_rig
+
+        if target["is_rigify"] and generate_rigify:
+            ObjectService.deselect_and_deactivate_all()
+            ObjectService.activate_blender_object(new_rig)
+
+            generated_rig = RigService.generate_rigify_rig(
+                new_rig, name=str(generated_rig_name or "").strip() or old_rig_name or "",
+                meta_rig_action=meta_rig_action)
+
+            if generated_rig is None:
+                message = ("The meta rig was created but Rigify considers it invalid, so the full rig "
+                           "was not generated.")
+                _LOG.warn(message)
+                if operator is not None:
+                    operator.report({'WARNING'}, message)
+            else:
+                final_rig = generated_rig
+
+        HumanService._reapply_helpers(final_rig, helper_modes, old_rig_type,
+                                      RigService.identify_rig(final_rig), report, operator=operator)
+
+        if report["unresolved_assets"]:
+            message = ("These assets could not be found, so they were parented to the new rig without "
+                       "weights: " + ", ".join(report["unresolved_assets"]))
+            _LOG.warn(message)
+            if operator is not None:
+                operator.report({'WARNING'}, message)
+
+        ObjectService.deselect_and_deactivate_all()
+        ObjectService.activate_blender_object(final_rig)
+
+        report["performed"] = True
+        report["new_rig"] = final_rig
+
+        _LOG.debug("Finished changing rig", report)
+
+        return report
+
 
     @staticmethod
     def refit(blender_object: bpy.types.Object | None, *, operator: bpy.types.Operator | None = None) -> None:

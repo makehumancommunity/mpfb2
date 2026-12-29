@@ -1,0 +1,7 @@
+{
+    "type": "boolean",
+    "name": "change_auto_generate",
+    "description": "Recommended: when changing to a rigify rig, also generate the full rigify rig in the same operation. Disable this to get only the meta rig and generate it yourself afterwards",
+    "label": "Also generate full rig",
+    "default": true
+}
