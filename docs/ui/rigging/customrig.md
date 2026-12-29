@@ -69,5 +69,6 @@ callback that asks `AssetService` for the current set of user rigs.
 
 - [standardrig.md](standardrig.md) — the standard (non-rigify) rigging workflow
 - [rigifyrig.md](rigifyrig.md) — the recommended rigify workflow
+- [changerig.md](changerig.md) — replacing the rig on a character which already has one
 - [makerig.md](../create_assets/makerig.md) — create and save a custom rig definition
 - [RigService](../../services/rigservice.md) — the service that handles rig creation and management

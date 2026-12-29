@@ -18,9 +18,9 @@ reported. The bone name is a precondition the caller is expected to satisfy; the
 about it, and there is nothing useful most of them could do with a bone that does not exist. The
 exceptions are noted per method.
 
-**Two areas do not work as documented below, and are marked where they appear.** Weight symmetrization
-is unimplemented and raises on any rig but the default; and the subrig branch of `ensure_armature_modifier`
-calls an operator form blender removed. Each is described at the method it affects rather than only here.
+**One area does not work as documented below, and is marked where it appears.** Weight symmetrization
+is unimplemented and raises on any rig but the default. It is described at the method it affects
+rather than only here.
 
 ## Source
 
@@ -120,14 +120,15 @@ Ensure a mesh object has an armature modifier pointing to the given armature. Cr
 
 **Returns:** `None`
 
-> **The subrig branch raises.** The loop that moves the newly created `Armature Subrig` modifier up the
-> stack calls `bpy.ops.object.modifier_move_up({'object': obj}, modifier=...)`, which is the pre-3.2
-> context override form. Blender 4.2 raises `ValueError` and blender 5.x raises `TypeError` for it, so
-> the loop cannot complete on any supported version. The two sibling loops above it — for the plain and
-> the preserve-volume modifiers — use `bpy.context.temp_override()` and work. The branch is only entered
-> when a `subrig` is passed and the mesh does not already carry a `mhmask-subrig` armature modifier, and
-> the loop body is only reached when the mesh carries modifiers *after* the armature ones, which an MPFB
-> basemesh with a helper mask and a subdivision modifier does.
+> **The subrig branch used to raise, and no longer does.** The loop that moves the newly created
+> `Armature Subrig` modifier up the stack called `bpy.ops.object.modifier_move_up({'object': obj},
+> modifier=...)`, the pre-3.2 context override form, which blender 4.2 rejects with `ValueError` and
+> blender 5.x with `TypeError`; the loop therefore could not run at all. It now uses
+> `bpy.context.temp_override()`, like the two sibling loops above it for the plain and the
+> preserve-volume modifiers. The bug went unnoticed because the loop body is only reached when the
+> mesh already carries modifiers *after* the armature ones: at asset load time the modifier lands in
+> the right place by itself, so nothing iterated. Re-rigging a mesh that already has, say, a
+> subdivision modifier — which is what `HumanService.change_rig()` does — is what exposed it.
 
 ---
 

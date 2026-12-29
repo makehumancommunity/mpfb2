@@ -43,7 +43,7 @@ The table is sorted by the order the panels appear in, top to bottom.
 | 0 | `start_here/` | Start here | `MODELCATEGORY` | Short introduction for new users: first steps, tutorial links, and asset library status |
 | 10 | `new_human/` | New human | `MODELCATEGORY` | Creating new characters and importing from MakeHuman |
 | 20 | `model/` | Model | `MODELCATEGORY` | Character morphing sliders and shape key management |
-| 30 | `rigging/` | Rigging | `MODELCATEGORY` | Applying rigs, Rigify integration, rig helpers, and pose tools |
+| 30 | `rigging/` | Rigging | `MODELCATEGORY` | Applying rigs, changing the rig of a finished character, Rigify integration, rig helpers, and pose tools |
 | 40 | `apply_assets/` | Apply assets | `MATERIALSCATEGORY` | Applying pre-made clothes and other assets to a character |
 | 50 | `presets/` | Manage save files | `MATERIALSCATEGORY` | Saving and loading character presets and settings |
 | 60 | `operations/` | Operations | `OPERATIONSCATEGORY` | Character manipulation: mesh operations, material operations, export, AI tools, and more |

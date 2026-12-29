@@ -140,6 +140,7 @@ documented appear with plain text class names.
 | `randomize/operators/overwritepreset.py` | `mpfb.randomize_overwrite_preset` | "Overwrite selected preset" | [MPFB_OT_Randomize_Overwrite_Preset_Operator](randomize/randomize.md) | `MpfbOperator` |
 | `randomize/operators/savenewpreset.py` | `mpfb.randomize_save_new_preset` | "Save new preset" | [MPFB_OT_Randomize_Save_New_Preset_Operator](randomize/randomize.md) | `MpfbOperator` |
 | `rigging/addcycle/operators/loadcycle.py` | `mpfb.load_walk_cycle` | "Load walk cycle" | [MPFB_OT_Load_Walk_Cycle_Operator](rigging/addcycle.md) | `MpfbOperator` |
+| `rigging/changerig/operators/changerig.py` | `mpfb.change_rig` | "Change rig" | [MPFB_OT_ChangeRigOperator](rigging/changerig.md) | `MpfbOperator` |
 | `rigging/customrig/operators/addcustomrig.py` | `mpfb.add_custom_rig` | "Add custom rig" | [MPFB_OT_Add_Custom_Rig_Operator](rigging/customrig.md) | `MpfbOperator` |
 | `rigging/rigifyrig/operators/addrigifyrig.py` | `mpfb.add_rigify_rig` | "Add rigify rig" | [MPFB_OT_AddRigifyRigOperator](rigging/rigifyrig.md) | `MpfbOperator` |
 | `rigging/standardrig/operators/addstandardrig.py` | `mpfb.add_standard_rig` | "Add standard rig" | [MPFB_OT_AddStandardRigOperator](rigging/standardrig.md) | `MpfbOperator` |
