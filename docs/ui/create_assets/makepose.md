@@ -80,5 +80,5 @@ MakePose uses `MakePoseProperties`, a `SceneConfigSet` loaded from the JSON file
 
 ## Related
 
-- [Apply Assets — applypose](../apply_assets/applypose.md) — load a saved pose back onto a character
+- [Rigging — applypose](../rigging/applypose.md) — load a saved pose back onto a character
 - [Rigging](../rigging/index.md) — add and configure a skeleton before posing

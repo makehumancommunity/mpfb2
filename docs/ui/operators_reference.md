@@ -12,6 +12,7 @@ documented appear with plain text class names.
 
 | Path | `bl_idname` | `bl_label` | Class | Base class(es) |
 |---|---|---|---|---|
+| `apply_assets/assetlibrary/operators/editassettags.py` | `mpfb.edit_asset_tags` | "Edit asset tags" | [MPFB_OT_Edit_Asset_Tags_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
 | `apply_assets/assetlibrary/operators/installtarget.py` | `mpfb.install_target` | "Install custom target" | [MPFB_OT_Install_Target_Operator](apply_assets/assetlibrary.md) | `MpfbOperator`, `ImportHelper` |
 | `apply_assets/assetlibrary/operators/loadlibraryclothes.py` | `mpfb.load_library_clothes` | "Load" | [MPFB_OT_Load_Library_Clothes_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
 | `apply_assets/assetlibrary/operators/loadlibraryink.py` | `mpfb.load_library_ink` | "Load" | [MPFB_OT_Load_Library_Ink_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
@@ -22,6 +23,8 @@ documented appear with plain text class names.
 | `apply_assets/assetlibrary/operators/loadpack.py` | `mpfb.load_pack` | "Load pack from zip file" | [MPFB_OT_Load_Pack_Operator](apply_assets/assetlibrary.md) | `MpfbOperator`, `ImportHelper` |
 | `apply_assets/assetlibrary/operators/unloadlibraryclothes.py` | `mpfb.unload_library_clothes` | "Unequip" | [MPFB_OT_Unload_Library_Clothes_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
 | `apply_assets/assetlibrary/operators/unloadlibraryproxy.py` | `mpfb.unload_library_proxy` | "Unequip" | [MPFB_OT_Unload_Library_Proxy_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
+| `apply_assets/assetspanel.py` | `mpfb.clear_tag_filters` | "Clear tags" | [MPFB_OT_Clear_Tag_Filters_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
+| `apply_assets/assetspanel.py` | `mpfb.remove_tag_filter` | "Remove tag" | [MPFB_OT_Remove_Tag_Filter_Operator](apply_assets/assetlibrary.md) | `MpfbOperator` |
 | `apply_assets/loadclothes/operators/loadclothes.py` | `mpfb.load_clothes` | "Load clothes from file" | [MPFB_OT_Load_Clothes_Operator](apply_assets/loadclothes.md) | `bpy.types.Operator`, `ImportHelper` |
 | `create_assets/makeclothes/operators/bmxref.py` | `mpfb.basemesh_xref` | "Create xref cache" | [MPFB_OT_BasemeshXrefOperator](create_assets/makeclothes.md) | `MpfbOperator` |
 | `create_assets/makeclothes/operators/checkclothes.py` | `mpfb.check_makeclothes_clothes` | "Check" | [MPFB_OT_CheckClothesOperator](create_assets/makeclothes.md) | `MpfbOperator` |
@@ -32,6 +35,9 @@ documented appear with plain text class names.
 | `create_assets/makeclothes/operators/markclothes.py` | `mpfb.mark_makeclothes_clothes` | "Change type" | [MPFB_OT_MarkClothesOperator](create_assets/makeclothes.md) | `MpfbOperator` |
 | `create_assets/makeclothes/operators/writeclothes.py` | `mpfb.write_makeclothes_clothes` | "Save as files" | [MPFB_OT_WriteClothesOperator](create_assets/makeclothes.md) | `MpfbOperator`, `ClothesCommon`, `ExportHelper` |
 | `create_assets/makeclothes/operators/writeclotheslibrary.py` | `mpfb.write_makeclothes_library` | "Store in library" | [MPFB_OT_WriteClothesLibraryOperator](create_assets/makeclothes.md) | `MpfbOperator`, `ClothesCommon` |
+| `create_assets/makeexpression/operators/load.py` | `mpfb.compose_expression_load` | "Load expression" | [MPFB_OT_Compose_Expression_Load_Operator](create_assets/makeexpression.md) | `MpfbOperator` |
+| `create_assets/makeexpression/operators/reset.py` | `mpfb.compose_expression_reset` | "Reset all" | [MPFB_OT_Compose_Expression_Reset_Operator](create_assets/makeexpression.md) | `MpfbOperator` |
+| `create_assets/makeexpression/operators/save.py` | `mpfb.compose_expression_save` | "Save expression to library" | [MPFB_OT_Compose_Expression_Save_Operator](create_assets/makeexpression.md) | `MpfbOperator` |
 | `create_assets/makepose/operators/loadanimation.py` | `mpfb.load_animation` | "Load animation" | [MPFB_OT_Load_Animation_Operator](create_assets/makepose.md) | `MpfbOperator` |
 | `create_assets/makepose/operators/saveanimation.py` | `mpfb.save_animation` | "Save animation" | [MPFB_OT_Save_Animation_Operator](create_assets/makepose.md) | `MpfbOperator` |
 | `create_assets/makepose/operators/savepose.py` | `mpfb.save_pose` | "Save pose" | [MPFB_OT_Save_Pose_Operator](create_assets/makepose.md) | `MpfbOperator` |
@@ -81,13 +87,19 @@ documented appear with plain text class names.
 | `developer/operators/unittests.py` | `mpfb.unit_tests` | "Run unit tests" | [MPFB_OT_Unit_Tests_Operator](developer/developer.md) | `MpfbOperator` |
 | `developer/operators/writecomposite.py` | `mpfb.write_composite` | "Write composite" | [MPFB_OT_Write_Composite_Operator](developer/developer.md) | `MpfbOperator` |
 | `developer/operators/writematerial.py` | `mpfb.write_material` | "Write material" | [MPFB_OT_Write_Material_Operator](developer/developer.md) | `MpfbOperator` |
-| `haireditorpanel/operators/apply_fur_operator.py` | `mpfb.apply_fur_operator` | "Apply fur" | MPFB_OT_ApplyFur_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/apply_hair_operator.py` | `mpfb.apply_hair_operator` | "Apply hair" | MPFB_OT_ApplyHair_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/apply_material_operator.py` | `mpfb.apply_material_operator` | "Apply material" | MPFB_OT_ApplyMaterial_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/bake_hair_operator.py` | `mpfb.bake_hair_operator` | "Bake hair cards" | MPFB_OT_BakeHair_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/delete_hair_operator.py` | `mpfb.delete_hair_operator` | "Delete hair" | MPFB_OT_DeleteHair_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/generate_hair_cards_operator.py` | `mpfb.generate_hair_cards_operator` | "Generate hair cards" | MPFB_OT_GenerateHairCards_Operator | `bpy.types.Operator` |
-| `haireditorpanel/operators/setup_hair_operator.py` | `mpfb.setup_hair_operator` | "Setup hair" | MPFB_OT_SetupHair_Operator | `bpy.types.Operator` |
+| `haireditorpanel/operators/apply_fur_operator.py` | `mpfb.apply_fur_operator` | "Apply fur" | MPFB_OT_ApplyFur_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/apply_hair_operator.py` | `mpfb.apply_hair_operator` | "Apply hair" | MPFB_OT_ApplyHair_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/apply_material_operator.py` | `mpfb.apply_material_operator` | "Apply material" | MPFB_OT_ApplyMaterial_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/bake_hair_operator.py` | `mpfb.bake_hair_operator` | "Bake hair cards" | MPFB_OT_BakeHair_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/bake_result_operator.py` | `mpfb.dismiss_hair_bake_result` | "Dismiss" | MPFB_OT_DismissHairBakeResult_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/delete_hair_operator.py` | `mpfb.delete_hair_operator` | "Delete hair" | MPFB_OT_DeleteHair_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/flatten_hair_alpha_operator.py` | `mpfb.flatten_hair_alpha_operator` | "Bake alpha into the texture" | MPFB_OT_FlattenHairAlpha_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/generate_hair_cards_operator.py` | `mpfb.generate_hair_cards_operator` | "Generate hair cards" | MPFB_OT_GenerateHairCards_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/reapply_overlay_operator.py` | `mpfb.reapply_fur_overlay_operator` | "Reapply overlay" | MPFB_OT_ReapplyFurOverlay_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/regenerate_hair_cards_operator.py` | `mpfb.regenerate_hair_cards_operator` | "Regenerate cards" | MPFB_OT_RegenerateHairCards_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/toggle_bake_flag_operator.py` | `mpfb.toggle_bake_flag` | "Toggle bake setting" | MPFB_OT_ToggleBakeFlag_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/toggle_section_operator.py` | `mpfb.toggle_hair_section` | "Toggle section" | MPFB_OT_ToggleHairSection_Operator | `MpfbOperator` |
+| `haireditorpanel/operators/unbake_hair_operator.py` | `mpfb.unbake_hair_operator` | "Unbake cards" | MPFB_OT_UnbakeHair_Operator | `MpfbOperator` |
 | `model/operators/prunehuman.py` | `mpfb.prune_human` | "Prune shapekeys" | [MPFB_OT_PruneHumanOperator](model/model.md) | `MpfbOperator` |
 | `model/operators/refithuman.py` | `mpfb.refit_human` | "Refit assets to basemesh" | [MPFB_OT_RefitHumanOperator](model/model.md) | `MpfbOperator` |
 | `new_human/importer/operators/importhuman.py` | `mpfb.importer_import_body` | "Import human" | [MPFB_OT_ImportHumanOperator](new_human/importer.md) | `MpfbOperator` |
@@ -97,6 +109,12 @@ documented appear with plain text class names.
 | `new_human/newhuman/operators/createhuman.py` | `mpfb.create_human` | "Create human" | [MPFB_OT_CreateHumanOperator](new_human/newhuman.md) | `MpfbOperator` |
 | `new_human/newhuman/operators/humanfrommhm.py` | `mpfb.human_from_mhm` | "Import MHM" | [MPFB_OT_HumanFromMHMOperator](new_human/newhuman.md) | `MpfbOperator`, `ImportHelper` |
 | `new_human/newhuman/operators/humanfrompresets.py` | `mpfb.human_from_presets` | "Create human" | [MPFB_OT_HumanFromPresetsOperator](new_human/newhuman.md) | `MpfbOperator` |
+| `new_human/randomize/operators/applydetailtoall.py` | `mpfb.randomize_detail_apply_all` | "Apply to all sections" | [MPFB_OT_Randomize_Detail_Apply_All_Operator](new_human/randomize.md) | `MpfbOperator` |
+| `new_human/randomize/operators/createrandombatch.py` | `mpfb.create_random_human_batch` | "Create random humans" | [MPFB_OT_Create_Random_Human_Batch_Operator](new_human/randomize.md) | `MpfbOperator` |
+| `new_human/randomize/operators/createrandomhuman.py` | `mpfb.create_random_human` | "Create random human" | [MPFB_OT_Create_Random_Human_Operator](new_human/randomize.md) | `MpfbOperator` |
+| `new_human/randomize/operators/loadpreset.py` | `mpfb.randomize_load_preset` | "Load selected preset" | [MPFB_OT_Randomize_Load_Preset_Operator](new_human/randomize.md) | `MpfbOperator` |
+| `new_human/randomize/operators/overwritepreset.py` | `mpfb.randomize_overwrite_preset` | "Overwrite selected preset" | [MPFB_OT_Randomize_Overwrite_Preset_Operator](new_human/randomize.md) | `MpfbOperator` |
+| `new_human/randomize/operators/savenewpreset.py` | `mpfb.randomize_save_new_preset` | "Save new preset" | [MPFB_OT_Randomize_Save_New_Preset_Operator](new_human/randomize.md) | `MpfbOperator` |
 | `operations/ai/operators/addvisiblebones.py` | `mpfb.openpose_visible_bones` | "Add OpenPose visible bones" | [MPFB_OT_OpenPose_Visible_Bones_Operator](operations/ai.md) | `MpfbOperator` |
 | `operations/ai/operators/boundingbox.py` | `mpfb.boundingbox` | "From active" | [MPFB_OT_Boundingbox_Operator](operations/ai.md) | `MpfbOperator` |
 | `operations/ai/operators/saveopenpose.py` | `mpfb.save_openpose` | "Save openpose" | [MPFB_OT_Save_Openpose_Operator](operations/ai.md) | `MpfbOperator`, `ExportHelper` |
@@ -123,6 +141,7 @@ documented appear with plain text class names.
 | `operations/matops/operators/setnormalmap.py` | `mpfb.set_normalmap` | "Set normalmap" | [MPFB_OT_Set_Normalmap_Operator](operations/matops.md) | `MpfbOperator`, `ImportHelper` |
 | `operations/poseops/operators/apply_pose.py` | `mpfb.apply_pose` | "Apply as rest pose" | [MPFB_OT_Apply_Pose_Operator](operations/poseops.md) | `MpfbOperator` |
 | `operations/poseops/operators/copy_pose.py` | `mpfb.copy_pose` | "Copy pose" | [MPFB_OT_Copy_Pose_Operator](operations/poseops.md) | `MpfbOperator` |
+| `operations/rigops/operators/converttorigify.py` | `mpfb.convert_to_rigify` | "Rigify" | [MPFB_OT_Convert_To_Rigify_Operator](operations/rigops.md) | `MpfbOperator` |
 | `operations/sculpt/operators/setupsculpt.py` | `mpfb.setup_sculpt` | "Set up mesh for sculpt" | [MPFB_OT_Setup_Sculpt_Operator](operations/sculpt.md) | `MpfbOperator` |
 | `presets/enhancedsettings/operators/applysettings.py` | `mpfb.enhancedsettings_apply_settings` | "Apply selected presets" | [MPFB_OT_ApplyEnhancedSettingsOperator](presets/enhancedsettings.md) | `MpfbOperator` |
 | `presets/enhancedsettings/operators/overwritesettings.py` | `mpfb.overwrite_enhanced_settings` | "Overwrite settings" | [MPFB_OT_OverwriteEnhancedSettingsOperator](presets/enhancedsettings.md) | `MpfbOperator` |
@@ -135,22 +154,16 @@ documented appear with plain text class names.
 | `presets/makeuppresets/operators/loadpresets.py` | `mpfb.load_makeup_presets` | "Load presets" | [MPFB_OT_Load_Makeup_Presets_Operator](presets/makeuppresets.md) | `generic_makeup_presets` |
 | `presets/makeuppresets/operators/overwritepresets.py` | `mpfb.overwrite_makeup_presets` | "Overwrite presets" | [MPFB_OT_Overwrite_Makeup_Presets_Operator](presets/makeuppresets.md) | `generic_makeup_presets` |
 | `presets/makeuppresets/operators/savenewpresets.py` | `mpfb.save_new_makeup_presets` | "Save new presets" | [MPFB_OT_Save_New_Makeup_Presets_Operator](presets/makeuppresets.md) | `generic_makeup_presets` |
-| `randomize/operators/createrandomhuman.py` | `mpfb.create_random_human` | "Create random human" | [MPFB_OT_Create_Random_Human_Operator](randomize/randomize.md) | `MpfbOperator` |
-| `randomize/operators/loadpreset.py` | `mpfb.randomize_load_preset` | "Load selected preset" | [MPFB_OT_Randomize_Load_Preset_Operator](randomize/randomize.md) | `MpfbOperator` |
-| `randomize/operators/overwritepreset.py` | `mpfb.randomize_overwrite_preset` | "Overwrite selected preset" | [MPFB_OT_Randomize_Overwrite_Preset_Operator](randomize/randomize.md) | `MpfbOperator` |
-| `randomize/operators/savenewpreset.py` | `mpfb.randomize_save_new_preset` | "Save new preset" | [MPFB_OT_Randomize_Save_New_Preset_Operator](randomize/randomize.md) | `MpfbOperator` |
-| `rigging/addcycle/operators/loadcycle.py` | `mpfb.load_walk_cycle` | "Load walk cycle" | [MPFB_OT_Load_Walk_Cycle_Operator](rigging/addcycle.md) | `MpfbOperator` |
-| `rigging/changerig/operators/changerig.py` | `mpfb.change_rig` | "Change rig" | [MPFB_OT_ChangeRigOperator](rigging/changerig.md) | `MpfbOperator` |
-| `rigging/customrig/operators/addcustomrig.py` | `mpfb.add_custom_rig` | "Add custom rig" | [MPFB_OT_Add_Custom_Rig_Operator](rigging/customrig.md) | `MpfbOperator` |
-| `rigging/rigifyrig/operators/addrigifyrig.py` | `mpfb.add_rigify_rig` | "Add rigify rig" | [MPFB_OT_AddRigifyRigOperator](rigging/rigifyrig.md) | `MpfbOperator` |
-| `rigging/standardrig/operators/addstandardrig.py` | `mpfb.add_standard_rig` | "Add standard rig" | [MPFB_OT_AddStandardRigOperator](rigging/standardrig.md) | `MpfbOperator` |
-| `rigging/rigifyrig/operators/generaterigifyrig.py` | `mpfb.generate_rigify_rig` | "Generate" | [MPFB_OT_GenerateRigifyRigOperator](rigging/rigifyrig.md) | `MpfbOperator` |
 | `rigging/applypose/operators/loadmhbvh.py` | `mpfb.load_mhbvh_pose` | "Import MH BVH Pose" | [MPFB_OT_Load_MH_BVH_Operator](rigging/applypose.md) | `MpfbOperator`, `ImportHelper` |
 | `rigging/applypose/operators/loadpartial.py` | `mpfb.load_partial` | "Load partial pose" | [MPFB_OT_Load_Partial_Operator](rigging/applypose.md) | `MpfbOperator` |
 | `rigging/applypose/operators/loadpose.py` | `mpfb.load_pose` | "Load pose" | [MPFB_OT_Load_Pose_Operator](rigging/applypose.md) | `MpfbOperator` |
+| `rigging/changerig/operators/changerig.py` | `mpfb.change_rig` | "Change rig" | [MPFB_OT_ChangeRigOperator](rigging/changerig.md) | `MpfbOperator` |
+| `rigging/customrig/operators/addcustomrig.py` | `mpfb.add_custom_rig` | "Add custom rig" | [MPFB_OT_Add_Custom_Rig_Operator](rigging/customrig.md) | `MpfbOperator` |
+| `rigging/rigifyrig/operators/addrigifyrig.py` | `mpfb.add_rigify_rig` | "Add rigify rig" | [MPFB_OT_AddRigifyRigOperator](rigging/rigifyrig.md) | `MpfbOperator` |
+| `rigging/rigifyrig/operators/generaterigifyrig.py` | `mpfb.generate_rigify_rig` | "Generate" | [MPFB_OT_GenerateRigifyRigOperator](rigging/rigifyrig.md) | `MpfbOperator` |
 | `rigging/standardrig/operators/addhelpers.py` | `mpfb.add_helpers` | "Add helpers" | [MPFB_OT_AddHelpersOperator](rigging/standardrig.md) | `MpfbOperator` |
+| `rigging/standardrig/operators/addstandardrig.py` | `mpfb.add_standard_rig` | "Add standard rig" | [MPFB_OT_AddStandardRigOperator](rigging/standardrig.md) | `MpfbOperator` |
 | `rigging/standardrig/operators/removehelpers.py` | `mpfb.remove_helpers` | "Remove helpers" | [MPFB_OT_RemoveHelpersOperator](rigging/standardrig.md) | `MpfbOperator` |
-| `operations/rigops/operators/converttorigify.py` | `mpfb.convert_to_rigify` | "Rigify" | [MPFB_OT_Convert_To_Rigify_Operator](operations/rigops.md) | `MpfbOperator` |
 | `start_here/operators/dismissstarthere.py` | `mpfb.dismiss_start_here` | "Don't show this again" | [MPFB_OT_Dismiss_Start_Here_Operator](start_here.md) | `MpfbOperator` |
 | `system/dirresources/operators/dirresource.py` | `mpfb.dir_resource` | "Open" | [MPFB_OT_Dir_Resource_Operator](system/dirresources.md) | `MpfbOperator` |
 | `system/webresources/operators/webresource.py` | `mpfb.web_resource` | "Open" | [MPFB_OT_Web_Resource_Operator](system/webresources.md) | `MpfbOperator` |
