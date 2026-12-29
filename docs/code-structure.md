@@ -137,7 +137,7 @@ Data models for the various asset types MPFB works with:
 | `primitiveprofiler.py` | `PrimitiveProfiler` — performance profiling utility. |
 | `nodemodel/v2/` | Node tree wrappers: primitives (~100 shader node wrappers), composites (~50 node group wrappers), and materials. |
 | `objectproperties/` | JSON-based property definitions for general, human, and rig properties. |
-| `rigging/` | Rig helpers (arm, leg, eye, finger IK/FK) and Rigify integration. |
+| `rigging/` | Rig helpers (arm, leg, eye, finger IK/FK), Rigify integration, and swapping the rig on an already rigged character. |
 | `socketobject/` | Objects received from MakeHuman socket: body, mesh, proxy. |
 
 ### Property definitions with ConfigSet

@@ -274,13 +274,15 @@ class RigService:
             if bpy.app.version_file < (3, 5, 8):  # Blender bug T103074
                 sub_modifier.invert_vertex_group = True
 
+            override = bpy.context.copy()
+            override["object"] = obj
             while obj.modifiers.find(sub_modifier.name) > index_sub:
-                # The dict is the pre-3.2 context override form, which blender removed: 4.2 raises
-                # ValueError and 5.0 onwards raises TypeError here, so this loop cannot run to
-                # completion on any supported version. The two blocks above do the same move with
-                # bpy.context.temp_override(), which is the form that works. Left as it stands
-                # because changing it is a logic fix rather than an annotation.
-                bpy.ops.object.modifier_move_up({'object': obj}, modifier=sub_modifier.name)  # pyright: ignore[reportArgumentType]
+                # This used to pass the pre-3.2 context override dict, which blender removed: 4.2
+                # raises ValueError and 5.0 onwards TypeError, so the loop could not run at all. It
+                # only ever iterates when the mesh already had other modifiers, which is why the bug
+                # went unnoticed: at asset load time the modifier lands in the right place by itself.
+                with bpy.context.temp_override(**override):
+                    bpy.ops.object.modifier_move_up(modifier=sub_modifier.name)
 
         _LOG.leave()
 

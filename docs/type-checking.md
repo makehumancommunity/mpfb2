@@ -317,17 +317,31 @@ Two rules keep them honest:
 - **The reference doc says so too**, at the method, so that a caller reading the API learns it without
   reading the source.
 
-An example from `rigservice.py`:
+An example from `rigservice.py`, where the fault is a blender version the code no longer supports.
+The note sits once at the top of the module and the four assignment sites refer to it, since
+repeating it four times would say the same thing four times:
 
 ```python
-            while obj.modifiers.find(sub_modifier.name) > index_sub:
-                # The dict is the pre-3.2 context override form, which blender removed: 4.2 raises
-                # ValueError and 5.0 onwards raises TypeError here, so this loop cannot run to
-                # completion on any supported version. The two blocks above do the same move with
-                # bpy.context.temp_override(), which is the form that works. Left as it stands
-                # because changing it is a logic fix rather than an annotation.
-                bpy.ops.object.modifier_move_up({'object': obj}, modifier=sub_modifier.name)  # pyright: ignore[reportArgumentType]
+# Note on Bone.select, referred to from the four sites below which assign it.
+#
+# Blender moved bone selection off bpy.types.Bone: 4.2 carries Bone.select, 5.0 onwards does not and
+# exposes PoseBone.select instead. Verified directly on both, where `pose_bone.bone.select = True`
+# succeeds on 4.2.1 and raises AttributeError on 5.1. The bpy stubs are generated against a 5.x build,
+# so the four diagnostics below are correct rather than stub noise: these lines work on blender 4.2 and
+# 4.3 only. The ignores keep the file at zero without pretending otherwise, because changing the
+# attribute is a logic fix rather than an annotation.
 ```
+
+```python
+            bone.bone.select = True  # pyright: ignore[reportAttributeAccessIssue]
+```
+
+The same file used to carry a second one, on the loop that moves the `Armature Subrig` modifier up
+the stack: it passed the pre-3.2 context override dict, which blender 4.2 rejects with `ValueError`
+and 5.x with `TypeError`, so the loop could not run at all. That one has since been fixed — the loop
+now uses `bpy.context.temp_override()`, like its two siblings — which is the intended end state for
+an ignore of this kind. A correct diagnostic against broken code is a parked bug report, not a
+permanent fixture, and the ignore goes away with the bug.
 
 ### Narrow ignores, and re-checking them
 

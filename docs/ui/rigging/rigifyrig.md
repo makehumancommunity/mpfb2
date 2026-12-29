@@ -139,5 +139,6 @@ and re-generation is no longer available.
 
 - [standardrig.md](standardrig.md) — the standard (non-rigify) rigging workflow
 - [customrig.md](customrig.md) — adding a user-supplied custom rig
+- [changerig.md](changerig.md) — replacing the rig on a character which already has one
 - [rigops.md](../operations/rigops.md) — legacy "convert to rigify" workflow
 - [RigService](../../services/rigservice.md) — the service that handles rig creation and management

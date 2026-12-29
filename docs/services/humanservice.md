@@ -8,7 +8,9 @@ The **serialization** path collects information from a fully assembled character
 
 The service also manages a **preset system**: character definitions stored as `human.*.json` files in the user config directory can be listed, cached, and loaded. A **refit** operation allows the character to be updated after target changes by re-fitting all equipped clothes and re-positioning the rig.
 
-Characters with **custom rigs** (user-defined rigs saved to the `rigs/` directory in user data) are fully supported: they can be added via `add_custom_rig()`, serialized with the `"custom.<name>"` identifier, and reloaded from a preset with a descriptive error message if the rig file is no longer available. All methods are static; the class should never be instantiated.
+Characters with **custom rigs** (user-defined rigs saved to the `rigs/` directory in user data) are fully supported: they can be added via `add_custom_rig()`, serialized with the `"custom.<name>"` identifier, and reloaded from a preset with a descriptive error message if the rig file is no longer available.
+
+A finished character's rig can also be **replaced** after the fact with `change_rig()`, which removes the old rig together with the vertex groups that carried its weights and then re-rigs the character and every asset on it against the new rig, as if that rig had been chosen before the assets were equipped. All methods are static; the class should never be instantiated.
 
 ## Source
 
@@ -16,11 +18,12 @@ Characters with **custom rigs** (user-defined rigs saved to the `rigs/` director
 
 ## Module-Level Types
 
-`HumanService` declares no aliases of its own. The shapes that cross its signatures are declared
-elsewhere and imported, and the Type columns below use those names.
+`HumanService` declares one alias of its own, `ChangeRigReport`. The other shapes that cross its
+signatures are declared elsewhere and imported, and the Type columns below use those names.
 
 | Name | Declared in | Definition | Notes |
 |------|-------------|------------|-------|
+| `ChangeRigReport` | `services/humanservice.py` | `dict[str, Any]` | What `change_rig()` returns: what it did, or why it did nothing. An alias rather than a `TypedDict` to match the other service reports in MPFB, and because the calling operator renders it by looping over the list-valued keys rather than naming each one. The keys are listed under `change_rig()` below |
 | `HumanInfo` | `src/mpfb/types.py` | `dict[str, Any]` | The character definition dictionary: what is written as `human.<name>.json`, read back, and what an MHM file is parsed into. An alias rather than a `TypedDict` because a preset written by an older MPFB carries only a subset of the keys, because the values arrive from `json.load()` as `Any`, and because the loading path writes `material_instances` and `name` into the dict it was handed |
 | `DeserializationSettings` | `src/mpfb/types.py` | `dict[str, Any]` | The settings dict controlling how a `HumanInfo` is turned back into a character. An alias rather than a `TypedDict` because the mandatory key set differs between the three entry points — see `get_default_deserialization_settings()` and `deserialize_from_mhm()` below |
 | `MacroInfo` | `services/targetservice.py` | `dict[str, Any]` | The macro phenotype dictionary, as stored under `human_info["phenotype"]` |
@@ -52,6 +55,8 @@ deferred-import rule in `__init__.py`.
 | `MhMaterial` | MHMAT file parsing |
 | `EnhancedSkinMaterial` | Enhanced skin material node tree generation |
 | `PrimitiveProfiler` | Performance profiling |
+| `ArmHelpers`, `LegHelpers`, `FingerHelpers`, `EyeHelpers` | Rebuilding rig helpers after `change_rig()` (imported at call time) |
+| `RigHelpersProperties`, `SETUP_HELPERS_PROPERTIES` | Reading the helper type recorded on an armature and the current scene helper settings, to decide whether helpers can be rebuilt (imported at call time) |
 
 ## Public API
 
@@ -105,6 +110,45 @@ Load a custom rig from user data and attach it to the given basemesh. The rig is
 **Returns:** `bpy.types.Object | None` — The created armature object, or `None` if the custom rig was not found in user data.
 
 **Raises:** `ValueError` if the rig is not found and no operator is provided (when an operator is provided, an `ERROR` report is issued and `None` is returned instead).
+
+---
+
+#### change_rig(blender_object, rig_name, *, import_weights=True, generate_rigify=True, meta_rig_action="hide", generated_rig_name="", operator=None)
+
+Replace the rig of an existing character with another rig. The result is meant to be equivalent to having chosen the new rig before equipping the character's assets: the old rig and the vertex groups which carried its weights are removed, the new rig is fitted to the current shape of the base mesh, and every child mesh is rigged the same way it would have been at load time, including sub-rig import and custom weights.
+
+The character is resolved from any object belonging to it, so the base mesh, the body proxy and the rig are all valid entry points. The target rig is spelled the way the rig panels spell it, so `"default"`, `"rigify.human"` or `"custom.my_rig"`, and the same three paths are used to build it: `add_builtin_rig()`, `add_builtin_rig()` with a Rigify meta rig, or `add_custom_rig()`.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `blender_object` | `bpy.types.Object \| None` | — | Any object of the character: the base mesh, the body proxy or the rig |
+| `rig_name` | `str` | — | The target rig (e.g., `"default"`, `"rigify.human"`, `"custom.my_rig"`) |
+| `import_weights` | `bool` | `True` | Keyword-only. Whether to load weights for the new rig |
+| `generate_rigify` | `bool` | `True` | Keyword-only. For a Rigify target, whether to also generate the full rig in the same operation |
+| `meta_rig_action` | `str` | `"hide"` | Keyword-only. What to do with the meta rig after generation: `"keep"`, `"hide"` or `"delete"` |
+| `generated_rig_name` | `str` | `""` | Keyword-only. Name to give a generated Rigify rig. Empty means the name the old rig had, unless that was an un-generated meta rig |
+| `operator` | `bpy.types.Operator \| None` | `None` | Keyword-only. Optional operator used to report failures as `ERROR` and partial results as `WARNING` |
+
+**Returns:** `ChangeRigReport` — what was done, or why nothing was done. Check `"performed"` first.
+
+| Key | Type | Description |
+|-----|------|-------------|
+| `performed` | `bool` | `True` exactly when the rig was replaced |
+| `error` | `str \| None` | The reason nothing was done, or `None` |
+| `new_rig` | `bpy.types.Object \| None` | The deforming armature the character ended up with |
+| `removed_objects` | `list[str]` | Names of the armatures and widget objects that were deleted |
+| `removed_vertex_groups` | `int` | How many rig-owned vertex groups were removed, across all meshes |
+| `unresolved_assets` | `list[str]` | Child meshes whose MHCLO could not be found; these are left parented but unweighted |
+| `reapplied_helpers` | `list[str]` | Helper property names that were rebuilt on the new rig |
+| `dropped_helpers` | `list[str]` | Helper property names that could not be reproduced and were dropped |
+
+**Raises:** nothing for anything it checks. Each checked failure becomes a report with `performed` set to `False` and `error` describing why, logged, and reported through `operator` when one was given — `ValueError`, `IOError` and `NotImplementedError` from the target-rig resolution included, which are caught and turned into a report rather than propagated. All preconditions — the object not belonging to a character, the character having no rig, an unknown rig name, a custom rig that is no longer in user data, a Rigify target with Rigify not enabled — are checked *before* anything is removed, so a target rig which cannot be built leaves the character untouched. The one case where a failure is reported *after* the old rig is gone is the new rig failing to be created anyway; the report then says so and tells the user to undo.
+
+**What is preserved:** the character's world location, the rig object's name (except when the old rig was an un-generated Rigify meta rig, whose name would be misleading on anything else), every vertex group which does not belong to a rig (`body`, `helper-*`, `joint-*`, `HelperGeometry`, `JointCubes`, `Left`/`Mid`/`Right`, the extra base mesh groups and anything the user added), and the `Delete.*` mask modifiers backing equipped assets' delete groups.
+
+**What is lost:** the pose, which is reset; hand-painted weights, which are discarded without confirmation because the rig-owned groups are removed wholesale and rebuilt from the new rig's weight files; and manual changes to the old armature, which is deleted. Child meshes without a resolvable MHCLO are skipped rather than weighted by proximity, and are named in `unresolved_assets`. Rig helpers are rebuilt only when both the old and the new rig type are `"default"` or `"default_no_toes"` **and** the helper type recorded on the old armature still equals the current scene setting; everything else is dropped and listed in `dropped_helpers`.
+
+Rigify generation is the one part that is not reversible, exactly as in `mpfb.add_rigify_rig`. Changing *away* from a generated Rigify rig does clean up fully: the generated rig, its meta rig, every `WGT_` widget object and the `WGTS_` widget collection are removed, along with the `DEF-` vertex groups the generated rig left on the meshes.
 
 ---
 
@@ -349,6 +393,32 @@ rig = HumanService.add_builtin_rig(basemesh, "default")
 
 # Add a custom rig from user data
 rig = HumanService.add_custom_rig(basemesh, "custom.my_rig", import_weights=True)
+```
+
+### Changing the Rig of a Finished Character
+
+```python
+from mpfb.services.humanservice import HumanService
+
+# Swap a finished, dressed character over to another rig. Any object of the
+# character will do as the entry point: basemesh, body proxy or the rig itself.
+report = HumanService.change_rig(basemesh, "game_engine")
+
+if not report["performed"]:
+    print("Nothing was changed: " + str(report["error"]))
+else:
+    print("Now rigged with " + report["new_rig"].name)
+    print("Removed " + str(report["removed_vertex_groups"]) + " vertex groups")
+    for asset_name in report["unresolved_assets"]:
+        print("Left unweighted, no mhclo found: " + asset_name)
+    for helper in report["dropped_helpers"]:
+        print("Helper dropped, cannot be reproduced: " + helper)
+
+# Change to rigify and generate the control rig in the same operation
+report = HumanService.change_rig(
+    basemesh, "rigify.human_toes",
+    generate_rigify=True, meta_rig_action="hide"
+)
 ```
 
 ### Equipping Assets

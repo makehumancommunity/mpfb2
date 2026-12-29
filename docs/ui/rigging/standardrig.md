@@ -181,6 +181,7 @@ manually.
 
 - [rigifyrig.md](rigifyrig.md) — the rigify workflow (add metarig + generate)
 - [customrig.md](customrig.md) — adding a user-supplied custom rig
+- [changerig.md](changerig.md) — replacing the rig on a character which already has one
 - [rigops.md](../operations/rigops.md) — legacy "convert to rigify" workflow
 - [ArmHelpers / DefaultArmHelpers](../../entities/rigging/armhelpers.md) — entity class that implements arm IK helper creation
 - [LegHelpers / DefaultLegHelpers](../../entities/rigging/leghelpers.md) — entity class that implements leg IK helper creation

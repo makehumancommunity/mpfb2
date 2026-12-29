@@ -99,6 +99,8 @@ directly.
 
 ## See also
 
+- [`docs/ui/create_assets/makeexpression.md`](../ui/create_assets/makeexpression.md) — the panel
+  that produces these files.
 - [`docs/services/faceservice.md`](../services/faceservice.md) — service-layer methods that read
   and write this format.
 - [`docs/services/targetservice.md`](../services/targetservice.md) — the two `!ex-` prefix

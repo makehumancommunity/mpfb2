@@ -19,6 +19,10 @@ All methods are static.
 | Meta visemes | `META_VISEMES` | 15 shapes |
 | ARKit face units | `ARKIT_FACEUNITS` | 52 shapes |
 
+The UI side of the expression methods is the MakeExpression composer panel, documented in
+[makeexpression.md](../ui/create_assets/makeexpression.md); the format it reads and writes is
+[expression.md](../fileformats/expression.md).
+
 The module-level constant `SIGNIFICANT_SHIFT_MINIMUM = 0.0001` is used as a threshold when interpolating shape keys to child meshes. Vertex offsets smaller than this value are considered trivial and are discarded, keeping the resulting mesh data compact.
 
 ## Source
