@@ -13,3 +13,4 @@ from .exportops import *
 from .faceops import *
 from .ai import *
 from .rigops import *
+from .vertexgroupops import *

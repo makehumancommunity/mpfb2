@@ -1,0 +1,7 @@
+{
+    "type": "string",
+    "name": "name",
+    "description": "name of the file the vertex group will be saved as. This is also the name the group gets when it is loaded again",
+    "label": "Group file name",
+    "default": ""
+}

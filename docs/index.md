@@ -31,6 +31,7 @@ These describe JSON formats used internally by MPFB and for user presets:
 
 - [Rig definition](fileformats/rig.md) — bone hierarchy and position strategies
 - [Vertex weights](fileformats/weights.md) — bone-to-vertex weight assignments
+- [Vertex group](fileformats/vertex_group.md) — a single group's membership, as a bare array of vertex indices
 - [Pose](fileformats/pose.md) — static bone rotations (system and user poses)
 - [Node tree / shader](fileformats/node_tree.md) — Blender shader node network definitions
 - [Material settings](fileformats/material_settings.md) — enhanced skin and eye parameter presets
