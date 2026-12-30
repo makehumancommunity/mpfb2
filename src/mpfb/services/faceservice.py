@@ -355,20 +355,6 @@ class FaceService:
             _LOG.debug("No shape keys on basemesh, nothing to interpolate")
             return
 
-        # Temporarily disable all modifiers on the basemesh. Store their state so they can be restored in the end of the function
-        modifier_states: dict[str, bool] = {}
-        for modifier in basemesh.modifiers:
-            _LOG.debug("Disabling modifier", (modifier.name, modifier.show_viewport))
-            modifier_states[modifier.name] = modifier.show_viewport
-            modifier.show_viewport = False
-
-        root_object = basemesh
-        if basemesh.parent:
-            root_object = basemesh.parent
-
-        children = ObjectService.get_list_of_children(root_object)
-        _LOG.debug("Children to interpolate to", children)
-
         all_relevant_shapekey_names = list(MICROSOFT_VISEMES)
         all_relevant_shapekey_names.extend(list(META_VISEMES))
         all_relevant_shapekey_names.extend(list(ARKIT_FACEUNITS))
@@ -387,75 +373,90 @@ class FaceService:
 
         _LOG.debug("Shape keys to interpolate", [sk.name for sk in shape_keys_to_interpolate])
 
-        basis_coords = [v.co.copy() for v in basemesh_data.vertices]
+        # Temporarily disable all modifiers on the basemesh. Store their state so they can be restored in the end of the function
+        modifier_states: dict[str, bool] = {}
+        try:
+            for modifier in basemesh.modifiers:
+                _LOG.debug("Disabling modifier", (modifier.name, modifier.show_viewport))
+                modifier_states[modifier.name] = modifier.show_viewport
+                modifier.show_viewport = False
 
-        for child in children:
-            if child == basemesh or child.type != 'MESH':
-                continue
+            root_object = basemesh
+            if basemesh.parent:
+                root_object = basemesh.parent
 
-            mhclo_path = ClothesService.find_clothes_absolute_path(child)
-            if not mhclo_path:
-                _LOG.debug("No MHCLO path for child, skipping", child.name)
-                continue
+            children = ObjectService.get_list_of_children(root_object)
+            _LOG.debug("Children to interpolate to", children)
 
-            _LOG.debug("Interpolating shape keys to", child.name)
+            basis_coords = [v.co.copy() for v in basemesh_data.vertices]
 
-            mhclo = Mhclo()
-            mhclo.load(mhclo_path)
-
-            if not typing.cast(bpy.types.Mesh, child.data).shape_keys:
-                child.shape_key_add(name="Basis", from_mix=False)
-
-            for source_key in shape_keys_to_interpolate:
-                # The shape_key_add() above guarantees a Key datablock, but the checker cannot see that a
-                # mutating call created one. The read stays per-iteration because the shape_key_add() at the
-                # end of this loop body adds to the very collection being tested.
-                child_keys = typing.cast(bpy.types.Key, typing.cast(bpy.types.Mesh, child.data).shape_keys)
-                if source_key.name in child_keys.key_blocks:
-                    _LOG.debug("Shape key already exists on child, skipping", (child.name, source_key.name))
+            for child in children:
+                if child == basemesh or child.type != 'MESH':
                     continue
 
-                # First, calculate all interpolated offsets to check if any are significant
-                significant_changes = []
-                for child_vert_idx in mhclo.verts:
-                    if child_vert_idx >= len(typing.cast(bpy.types.Mesh, child.data).vertices):
-                        break
-                    mapping = mhclo.verts[child_vert_idx]
-                    v0, v1, v2 = mapping["verts"]
-                    w0, w1, w2 = mapping["weights"]
+                mhclo_path = ClothesService.find_clothes_absolute_path(child)
+                if not mhclo_path:
+                    _LOG.debug("No MHCLO path for child, skipping", child.name)
+                    continue
 
-                    if v0 >= len(source_key.data) or v1 >= len(source_key.data) or v2 >= len(source_key.data):
+                _LOG.debug("Interpolating shape keys to", child.name)
+
+                mhclo = Mhclo()
+                mhclo.load(mhclo_path)
+
+                if not typing.cast(bpy.types.Mesh, child.data).shape_keys:
+                    child.shape_key_add(name="Basis", from_mix=False)
+
+                for source_key in shape_keys_to_interpolate:
+                    # The shape_key_add() above guarantees a Key datablock, but the checker cannot see that a
+                    # mutating call created one. The read stays per-iteration because the shape_key_add() at the
+                    # end of this loop body adds to the very collection being tested.
+                    child_keys = typing.cast(bpy.types.Key, typing.cast(bpy.types.Mesh, child.data).shape_keys)
+                    if source_key.name in child_keys.key_blocks:
+                        _LOG.debug("Shape key already exists on child, skipping", (child.name, source_key.name))
                         continue
 
-                    offset0 = source_key.data[v0].co - basis_coords[v0]
-                    offset1 = source_key.data[v1].co - basis_coords[v1]
-                    offset2 = source_key.data[v2].co - basis_coords[v2]
+                    # First, calculate all interpolated offsets to check if any are significant
+                    significant_changes = []
+                    for child_vert_idx in mhclo.verts:
+                        if child_vert_idx >= len(typing.cast(bpy.types.Mesh, child.data).vertices):
+                            break
+                        mapping = mhclo.verts[child_vert_idx]
+                        v0, v1, v2 = mapping["verts"]
+                        w0, w1, w2 = mapping["weights"]
 
-                    interpolated_offset = offset0 * w0 + offset1 * w1 + offset2 * w2
+                        if v0 >= len(source_key.data) or v1 >= len(source_key.data) or v2 >= len(source_key.data):
+                            continue
 
-                    # Check if this offset is significant
-                    if interpolated_offset.length > SIGNIFICANT_SHIFT_MINIMUM:
-                        significant_changes.append((child_vert_idx, interpolated_offset))
+                        offset0 = source_key.data[v0].co - basis_coords[v0]
+                        offset1 = source_key.data[v1].co - basis_coords[v1]
+                        offset2 = source_key.data[v2].co - basis_coords[v2]
 
-                # Only create the shape key if there are significant changes
-                if not significant_changes:
-                    _LOG.debug("No significant changes for shape key, skipping", (child.name, source_key.name))
-                    continue
+                        interpolated_offset = offset0 * w0 + offset1 * w1 + offset2 * w2
 
-                new_key = child.shape_key_add(name=source_key.name, from_mix=False)
-                new_key.value = source_key.value
+                        # Check if this offset is significant
+                        if interpolated_offset.length > SIGNIFICANT_SHIFT_MINIMUM:
+                            significant_changes.append((child_vert_idx, interpolated_offset))
 
-                # Apply the significant changes
-                for child_vert_idx, interpolated_offset in significant_changes:
-                    new_key.data[child_vert_idx].co = typing.cast(bpy.types.Mesh, child.data).vertices[child_vert_idx].co \
-                        + interpolated_offset
+                    # Only create the shape key if there are significant changes
+                    if not significant_changes:
+                        _LOG.debug("No significant changes for shape key, skipping", (child.name, source_key.name))
+                        continue
 
-                _LOG.debug("Interpolated shape key to child", (source_key.name, child.name))
+                    new_key = child.shape_key_add(name=source_key.name, from_mix=False)
+                    new_key.value = source_key.value
 
-        # Restore the modifier states
-        for modifier in basemesh.modifiers:
-            if modifier.name in modifier_states:
-                modifier.show_viewport = modifier_states[modifier.name]
+                    # Apply the significant changes
+                    for child_vert_idx, interpolated_offset in significant_changes:
+                        new_key.data[child_vert_idx].co = typing.cast(bpy.types.Mesh, child.data).vertices[child_vert_idx].co \
+                            + interpolated_offset
+
+                    _LOG.debug("Interpolated shape key to child", (source_key.name, child.name))
+        finally:
+            # Restore the modifier states
+            for modifier in basemesh.modifiers:
+                if modifier.name in modifier_states:
+                    modifier.show_viewport = modifier_states[modifier.name]
 
     @staticmethod
     def configure_lip_sync(basemesh: bpy.types.Object) -> list[str]:
