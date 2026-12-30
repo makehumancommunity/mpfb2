@@ -143,6 +143,9 @@ documented appear with plain text class names.
 | `operations/poseops/operators/copy_pose.py` | `mpfb.copy_pose` | "Copy pose" | [MPFB_OT_Copy_Pose_Operator](operations/poseops.md) | `MpfbOperator` |
 | `operations/rigops/operators/converttorigify.py` | `mpfb.convert_to_rigify` | "Rigify" | [MPFB_OT_Convert_To_Rigify_Operator](operations/rigops.md) | `MpfbOperator` |
 | `operations/sculpt/operators/setupsculpt.py` | `mpfb.setup_sculpt` | "Set up mesh for sculpt" | [MPFB_OT_Setup_Sculpt_Operator](operations/sculpt.md) | `MpfbOperator` |
+| `operations/vertexgroupops/operators/loadvertexgroup.py` | `mpfb.load_vertex_group` | "Load group" | [MPFB_OT_Load_Vertex_Group_Operator](operations/vertexgroupops.md) | `MpfbOperator` |
+| `operations/vertexgroupops/operators/overwritevertexgroup.py` | `mpfb.overwrite_vertex_group` | "Overwrite selected" | [MPFB_OT_Overwrite_Vertex_Group_Operator](operations/vertexgroupops.md) | `MpfbOperator` |
+| `operations/vertexgroupops/operators/savevertexgroup.py` | `mpfb.save_vertex_group` | "Save group" | [MPFB_OT_Save_Vertex_Group_Operator](operations/vertexgroupops.md) | `MpfbOperator` |
 | `presets/enhancedsettings/operators/applysettings.py` | `mpfb.enhancedsettings_apply_settings` | "Apply selected presets" | [MPFB_OT_ApplyEnhancedSettingsOperator](presets/enhancedsettings.md) | `MpfbOperator` |
 | `presets/enhancedsettings/operators/overwritesettings.py` | `mpfb.overwrite_enhanced_settings` | "Overwrite settings" | [MPFB_OT_OverwriteEnhancedSettingsOperator](presets/enhancedsettings.md) | `MpfbOperator` |
 | `presets/enhancedsettings/operators/savenewsettings.py` | `mpfb.save_new_enhanced_settings` | "Save new settings" | [MPFB_OT_SaveNewEnhancedSettingsOperator](presets/enhancedsettings.md) | `MpfbOperator` |

@@ -1,0 +1,7 @@
+{
+    "type": "boolean",
+    "name": "show_all_groups",
+    "description": "Also offer the vertex groups which MPFB itself created, such as the body and helper groups of the basemesh and the groups holding the rig weights. These are normally hidden, since a rigged basemesh carries hundreds of them",
+    "label": "Show all groups",
+    "default": false
+}

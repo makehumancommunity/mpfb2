@@ -1,6 +1,6 @@
 # Operations
 
-The Operations section lives in `src/mpfb/ui/operations/`. Its root panel is `MPFB_PT_Operations_Panel`, defined in `operationspanel.py`, which appears as "Operations" in Blender's sidebar under the `OPERATIONSCATEGORY` tab. Like the other root panels, this panel is a container only — it draws no controls of its own. All actual functionality is provided by the nine child panels nested inside it.
+The Operations section lives in `src/mpfb/ui/operations/`. Its root panel is `MPFB_PT_Operations_Panel`, defined in `operationspanel.py`, which appears as "Operations" in Blender's sidebar under the `OPERATIONSCATEGORY` tab. Like the other root panels, this panel is a container only — it draws no controls of its own. All actual functionality is provided by the eleven child panels nested inside it.
 
 Each child panel addresses a different domain of character manipulation: animating, sculpting, exporting, applying materials, working with facial shape keys, and more. The panels are all shown under the same "Operations" sidebar tab. Several of them are only displayed when the active object meets certain criteria — for example, the "Poses" panel only appears when the active object is a skeleton, and the "Basemesh" panel only appears for mesh objects.
 
@@ -20,6 +20,7 @@ One child panel, "MPFB Bone Strategies", is unusual: rather than appearing in th
 | `poseops/` | "Poses" | Apply current pose as rest pose, or copy a pose from one rig to another |
 | `rigops/` | "Rig operations" | Rig-level operations, including the legacy "convert to rigify" workflow for MakeHuman-imported characters |
 | `sculpt/` | "Set up for sculpt" | Prepare a character mesh for sculpting with optional multiresolution setup and baking configuration |
+| `vertexgroupops/` | "Vertex groups" | Save a vertex group of the active mesh to file, and recreate a saved group on another mesh of the same kind |
 
 ## Further reading
 
@@ -33,5 +34,6 @@ One child panel, "MPFB Bone Strategies", is unusual: rather than appearing in th
 - [poseops.md](poseops.md) — "Poses" panel
 - [rigops.md](rigops.md) — "Rig operations" panel
 - [sculpt.md](sculpt.md) — "Set up for sculpt" panel
+- [vertexgroupops.md](vertexgroupops.md) — "Vertex groups" panel
 - [UI Layer overview](../index.md)
 - [Meta classes](../meta.md) — `Abstract_Panel`, `MpfbOperator`, `MpfbContext`, `pollstrategy`
