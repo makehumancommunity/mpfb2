@@ -1,4 +1,4 @@
-import bpy, os, json, tempfile
+import bpy, os, json, tempfile, pytest
 from pytest import approx
 from .. import AssetService
 from .. import FaceService
@@ -604,3 +604,56 @@ def test_list_available_expressions_user_root_wins(tmp_path, monkeypatch):
     assert relative_names == ["smile.json"]  # de-duplicated
     _abs, _rel, meta = items[0]
     assert meta["name"] == "high"  # higher-priority root wins
+
+
+def test_interpolate_targets_keeps_modifiers_when_no_faceunit_keys():
+    """interpolate_targets() leaves basemesh modifiers unchanged when no viseme/faceunit keys exist."""
+    basemesh = HumanService.create_human()
+    try:
+        disabled_mod = basemesh.modifiers.new(name="TestDisabled", type="SUBSURF")
+        disabled_mod.show_viewport = False
+        if not basemesh.data.shape_keys or "Basis" not in basemesh.data.shape_keys.key_blocks:
+            TargetService.create_shape_key(basemesh, "Basis", also_create_basis=False)
+        TargetService.create_shape_key(basemesh, "modeling_target", also_create_basis=False)
+
+        before = [(m.name, m.show_viewport) for m in basemesh.modifiers]
+        assert any(state for _name, state in before)
+        assert any(not state for _name, state in before)
+
+        FaceService.interpolate_targets(basemesh)
+
+        assert [(m.name, m.show_viewport) for m in basemesh.modifiers] == before
+    finally:
+        ObjectService.delete_object(basemesh)
+
+
+def test_interpolate_targets_restores_modifiers_on_exception(monkeypatch):
+    """interpolate_targets() restores basemesh modifier states even if interpolation raises."""
+    basemesh = HumanService.create_human()
+    try:
+        disabled_mod = basemesh.modifiers.new(name="TestDisabled", type="SUBSURF")
+        disabled_mod.show_viewport = False
+        if not basemesh.data.shape_keys or "Basis" not in basemesh.data.shape_keys.key_blocks:
+            TargetService.create_shape_key(basemesh, "Basis", also_create_basis=False)
+        TargetService.create_shape_key(basemesh, "jawOpen", also_create_basis=False)
+
+        before = [(m.name, m.show_viewport) for m in basemesh.modifiers]
+        assert any(state for _name, state in before)
+        assert any(not state for _name, state in before)
+
+        disabled_during_call = []
+
+        def fake_get_list_of_children(_root):
+            disabled_during_call.extend((m.name, m.show_viewport) for m in basemesh.modifiers)
+            raise RuntimeError("boom")
+
+        monkeypatch.setattr(ObjectService, "get_list_of_children", fake_get_list_of_children)
+
+        with pytest.raises(RuntimeError, match="boom"):
+            FaceService.interpolate_targets(basemesh)
+
+        assert disabled_during_call
+        assert all(not state for _name, state in disabled_during_call)
+        assert [(m.name, m.show_viewport) for m in basemesh.modifiers] == before
+    finally:
+        ObjectService.delete_object(basemesh)
