@@ -621,6 +621,19 @@ Identify the rig type by checking for characteristic bone names. Uses a prioriti
 
 ---
 
+#### find_custom_rig_extending_standard_rig(armature_object, rig_type)
+
+Find the custom rig an armature was built from, when that rig is a standard rig with added bones. `identify_rig()` reports such a rig as the standard rig, which is what poses, helpers and weights need, but recreating the armature takes the custom rig. A custom rig from `AssetService.get_custom_rigs()` matches if all its `"identifying_bones"` are present in the armature and at least one of them does not exist in the standard rig. The first match wins. This is used when saving a character as a human preset.
+
+| Argument | Type | Default | Description |
+|----------|------|---------|-------------|
+| `armature_object` | `bpy.types.Object` | — | The armature to find the custom rig for |
+| `rig_type` | `str` | — | The rig type `identify_rig()` returned for the armature |
+
+**Returns:** `str | None` — `"custom.<name>"`, or `None` if `rig_type` is not a standard rig or no custom rig matches.
+
+---
+
 #### infer_metarig_type_from_generated(rigify_object)
 
 Infer the corresponding rigify meta-rig type for a generated rigify rig. This is the inverse of the `rigify_generated.*` rows in `identify_rig` and is used when a generated rigify rig must be serialized back to a meta-rig type string — for example when saving a character whose only remaining rig is a generated one. The caller is responsible for verifying that the input is in fact a generated rigify rig, typically via `ObjectService.object_is_generated_rigify_rig`.

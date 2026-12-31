@@ -231,7 +231,7 @@ Retrieve the `asset_source` property values of all mesh assets currently equippe
 
 #### serialize_to_json_string(basemesh, save_clothes=False)
 
-Serialize a fully assembled character to a JSON string. Collects phenotype (macro) details, rig type, body parts (eyes, hair, teeth, etc.), clothes, proxy, skin settings, eye material settings, ink layers, alternative materials, and color adjustments. Custom rigs are serialized using the `"custom.<name>"` identifier returned by `RigService.identify_rig()`.
+Serialize a fully assembled character to a JSON string. Collects phenotype (macro) details, rig type, body parts (eyes, hair, teeth, etc.), clothes, proxy, skin settings, eye material settings, ink layers, alternative materials, and color adjustments. Custom rigs are serialized using a `"custom.<name>"` identifier, including those which add bones to a standard rig and which `RigService.identify_rig()` reports as the standard rig.
 
 | Argument | Type | Default | Description |
 |----------|------|---------|-------------|
