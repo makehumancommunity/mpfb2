@@ -1,6 +1,7 @@
 """This module contains utility functions for working with objects."""
 
 import bpy, os, json, random, gzip, typing, string
+from idprop.types import IDPropertyGroup
 from .logservice import LogService
 from .locationservice import LocationService
 from ..entities.objectproperties import GeneralObjectProperties
@@ -615,9 +616,16 @@ class ObjectService:
             return value
 
         try:
-            return rna_owner.get(property_name, default)
+            value = rna_owner.get(property_name, default)
         except (AttributeError, TypeError):
             return default
+
+        # Before Blender 5, RNA properties are stored as ID-properties, and reading a pointer
+        # property which hasn't been set leaves an empty group behind.
+        if isinstance(value, IDPropertyGroup) and not value.to_dict():
+            return default
+
+        return value
 
     @staticmethod
     def object_is_rigify_metarig(blender_object: bpy.types.Object | None, *, check_bones: bool = False) -> bool:

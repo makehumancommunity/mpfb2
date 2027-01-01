@@ -491,6 +491,23 @@ def test_get_rigify_property_falls_back_to_id_property():
     ObjectService.delete_object(arm)
 
 
+def test_get_rigify_property_yields_the_default_for_an_unset_pointer():
+    """ObjectService._get_rigify_property() with a pointer property which has not been set"""
+    bpy.types.Armature.mpfb_unit_test_pointer = bpy.props.PointerProperty(type=bpy.types.Object)
+    arm = ObjectService.create_blender_object_with_armature(name=ObjectService.random_name())
+    try:
+        # In Blender 4.x, the first read adds an empty ID-property group with the same name
+        for _ in range(2):
+            assert ObjectService._get_rigify_property(arm.data, "mpfb_unit_test_pointer") is None
+            assert ObjectService._get_rigify_property(arm.data, "mpfb_unit_test_pointer", 17) == 17
+
+        arm.data.mpfb_unit_test_pointer = arm
+        assert ObjectService._get_rigify_property(arm.data, "mpfb_unit_test_pointer") is arm
+    finally:
+        del bpy.types.Armature.mpfb_unit_test_pointer
+        ObjectService.delete_object(arm)
+
+
 def test_find_rigify_metarig_by_rig_via_id_property():
     """ObjectService.find_rigify_metarig_by_rig() with a legacy ID-property"""
     meta = ObjectService.create_blender_object_with_armature(name=ObjectService.random_name())
