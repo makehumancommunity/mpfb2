@@ -1,0 +1,59 @@
+{
+    "bone_rotations": {
+        "mixamorig:LeftShoulder": [
+            -0.252541,
+            0.017054,
+            0.064927
+        ],
+        "mixamorig:RightShoulder": [
+            -0.256458,
+            -0.014499,
+            -0.048894
+        ],
+        "mixamorig:LeftFoot": [
+            -0.016623,
+            0.103419,
+            0.030515
+        ],
+        "mixamorig:RightFoot": [
+            -0.016623,
+            -0.103419,
+            -0.030514
+        ],
+        "mixamorig:LeftForeArm": [
+            -0.410497,
+            -0.090476,
+            -0.428234
+        ],
+        "mixamorig:RightForeArm": [
+            -0.409594,
+            0.090461,
+            0.429106
+        ],
+        "mixamorig:LeftUpLeg": [
+            0.006015,
+            0.002844,
+            -0.109125
+        ],
+        "mixamorig:RightUpLeg": [
+            0.006013,
+            -0.002844,
+            0.109125
+        ],
+        "mixamorig:LeftArm": [
+            -0.370361,
+            0.07585,
+            0.399694
+        ],
+        "mixamorig:RightArm": [
+            -0.372225,
+            -0.075896,
+            -0.397935
+        ]
+    },
+    "bone_translations": {},
+    "has_ik_bones": false,
+    "original_shoulder_width": 0,
+    "original_spine_length": 0,
+    "skeleton_type": "mixamo"
+}

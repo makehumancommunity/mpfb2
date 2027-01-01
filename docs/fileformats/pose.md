@@ -61,6 +61,8 @@ poses/
   default_ik/
   game_engine_fk/
     t-pose.json
+  mixamo_fk/
+    t-pose.json
   rigify.human_fk/
 ```
 
