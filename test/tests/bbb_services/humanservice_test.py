@@ -651,7 +651,7 @@ def test_change_rig_between_two_standard_rigs():
     assert DEFAULT_RIG_ONLY_BONE in _group_names(basemesh)
 
     old_rig_name = old_rig.name
-    old_rig_pointer = old_rig.as_pointer()
+    old_rig_uid = old_rig.session_uid
     old_bone_names = set(str(bone.name) for bone in old_rig.data.bones)
 
     report = HumanService.change_rig(basemesh, "game_engine")
@@ -659,7 +659,7 @@ def test_change_rig_between_two_standard_rigs():
     assert report["performed"], report["error"]
     new_rig = report["new_rig"]
     assert new_rig is not None
-    assert new_rig.as_pointer() != old_rig_pointer
+    assert new_rig.session_uid != old_rig_uid
     assert basemesh.parent is new_rig
     assert old_rig_name in report["removed_objects"]
 
@@ -748,7 +748,7 @@ def test_change_rig_recreates_the_subrig_of_a_child_mesh(tmp_path):
     assert "socks_helper" in old_subrig.data.bones, \
         "The sub-rig has these bones: " + repr([bone.name for bone in old_subrig.data.bones])
     old_subrig_name = old_subrig.name
-    old_subrig_pointer = old_subrig.as_pointer()
+    old_subrig_uid = old_subrig.session_uid
 
     report = HumanService.change_rig(basemesh, "game_engine")
     assert report["performed"], report["error"]
@@ -756,7 +756,8 @@ def test_change_rig_recreates_the_subrig_of_a_child_mesh(tmp_path):
     new_subrig = socks.parent
     assert new_subrig is not None and new_subrig.type == "ARMATURE", \
         "The socks should have been parented to a new sub-rig, but their parent is " + repr(socks.parent)
-    assert new_subrig.as_pointer() != old_subrig_pointer, "The old sub-rig is still the parent"
+    # Not as_pointer(): Blender may give the new sub-rig the address which the old one had
+    assert new_subrig.session_uid != old_subrig_uid, "The old sub-rig is still the parent"
     assert "socks_helper" in new_subrig.data.bones, \
         "The new sub-rig has these bones: " + repr([bone.name for bone in new_subrig.data.bones])
     assert new_subrig.parent is report["new_rig"]
@@ -1035,7 +1036,7 @@ def test_change_rig_away_from_generated_rigify_removes_the_leftovers():
 
     meta_rig_name = meta_rig.name
     generated_name = generated.name
-    generated_pointer = generated.as_pointer()
+    generated_uid = generated.session_uid
 
     report = HumanService.change_rig(basemesh, "default")
 
@@ -1047,8 +1048,8 @@ def test_change_rig_away_from_generated_rigify_removes_the_leftovers():
     for name in widget_names:
         assert name not in bpy.data.objects, "Widget " + name + " was left behind"
 
-    # The new rig inherits the name the generated rig had, so identity is checked by pointer
-    assert report["new_rig"].as_pointer() != generated_pointer
+    # The new rig inherits the name the generated rig had, so identity is checked by session_uid
+    assert report["new_rig"].session_uid != generated_uid
     assert not ObjectService.object_is_generated_rigify_rig(report["new_rig"])
     assert not [obj for obj in bpy.data.objects if ObjectService.object_is_generated_rigify_rig(obj)]
     assert _armature_names() == armatures_before | {str(report["new_rig"].name)}
