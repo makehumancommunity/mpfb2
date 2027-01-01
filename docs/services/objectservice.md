@@ -548,6 +548,10 @@ Find all mesh objects deformed by an armature.
 > ID-properties. Rigify properties must therefore be read via the internal helper
 > `_get_rigify_property()`, which checks the RNA property first and falls back to the
 > ID-property, rather than via a plain `.get()` call. See issue #439.
+>
+> In Blender 4.x, reading a pointer property which hasn't been set, such as `rigify_target_rig` on
+> a rig which isn't a metarig, adds an empty ID-property group with the same name.
+> `_get_rigify_property()` treats such a group as an unset property.
 
 #### object_is_generated_rigify_rig(blender_object)
 
