@@ -324,6 +324,9 @@ class HumanService:
                 else:
                     _LOG.warn("Generated rigify rig signature not recognised; falling back to rigify.human_toes")
                     rig_type = "rigify.human_toes"
+            custom_rig_type = RigService.find_custom_rig_extending_standard_rig(armature_object, rig_type)
+            if custom_rig_type is not None:
+                rig_type = custom_rig_type
             human_info["rig"] = rig_type
 
     @staticmethod

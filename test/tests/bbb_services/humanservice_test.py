@@ -939,15 +939,22 @@ def test_change_rig_to_a_non_helper_rig_drops_helpers():
     assert report["reapplied_helpers"] == []
 
 
-def _install_custom_rig(monkeypatch, tmp_path, name):
-    """Write a working custom rig into tmp_path and make AssetService report it as installed."""
+def _install_custom_rig(monkeypatch, tmp_path, name, extra_bones=(), identifying_bones=()):
+    """Write a working custom rig into tmp_path and make AssetService report it as installed.
+
+    The rig is the default rig, plus a copy of the left eye bone for each name in extra_bones."""
     rigs_dir = LocationService.get_mpfb_data("rigs")
     rig_file = os.path.join(str(tmp_path), name + ".json")
-    shutil.copy(os.path.join(rigs_dir, "standard", "rig.default.json"), rig_file)
+    with open(os.path.join(rigs_dir, "standard", "rig.default.json"), "r") as json_file:
+        bones = json.load(json_file)
+    for bone_name in extra_bones:
+        bones[bone_name] = bones["eye.L"]
+    with open(rig_file, "w") as json_file:
+        json.dump(bones, json_file)
     shutil.copy(os.path.join(rigs_dir, "standard", "weights.default.json"),
                 os.path.join(str(tmp_path), "weights." + name + ".json"))
 
-    custom_rigs = [{"name": name, "path": rig_file, "identifying_bones": []}]
+    custom_rigs = [{"name": name, "path": rig_file, "identifying_bones": list(identifying_bones)}]
     monkeypatch.setattr(AssetService, "get_custom_rigs", lambda use_cache=True: custom_rigs)
     return rig_file
 
@@ -968,6 +975,36 @@ def test_change_rig_to_and_from_a_custom_rig(monkeypatch, tmp_path):
     assert from_custom["performed"], from_custom["error"]
     assert GAME_ENGINE_RIG_ONLY_BONE in _group_names(basemesh)
     assert DEFAULT_RIG_ONLY_BONE not in _group_names(basemesh)
+
+
+def test_preset_keeps_a_custom_rig_which_extends_a_standard_rig(monkeypatch, tmp_path):
+    """HumanService.serialize_to_json_string() -- a default rig with added bones is saved as the custom rig"""
+    _install_custom_rig(monkeypatch, tmp_path, "unit_test_rig",
+                        extra_bones=["unit_test_eyelid.L"], identifying_bones=["unit_test_eyelid.L"])
+
+    basemesh = HumanService.create_human()
+    rig = HumanService.add_custom_rig(basemesh, "custom.unit_test_rig")
+    assert RigService.identify_rig(rig) == "default", "Poses and helpers rely on this being the standard rig"
+
+    human_info = json.loads(HumanService.serialize_to_json_string(basemesh))
+    assert human_info["rig"] == "custom.unit_test_rig"
+
+    loaded = HumanService.deserialize_from_dict(human_info, HumanService.get_default_deserialization_settings())
+    loaded_rig = ObjectService.find_object_of_type_amongst_nearest_relatives(loaded, "Skeleton")
+    assert "unit_test_eyelid.L" in loaded_rig.data.bones
+
+
+@pytest.mark.parametrize("identifying_bones", [["unit_test_eyelid.L"], ["root"]])
+def test_preset_keeps_the_standard_rig_when_a_custom_rig_is_installed(monkeypatch, tmp_path, identifying_bones):
+    """HumanService.serialize_to_json_string() -- an installed custom rig does not take over the default rig"""
+    _install_custom_rig(monkeypatch, tmp_path, "unit_test_rig",
+                        extra_bones=["unit_test_eyelid.L"], identifying_bones=identifying_bones)
+
+    basemesh = HumanService.create_human()
+    assert HumanService.add_builtin_rig(basemesh, "default") is not None
+
+    human_info = json.loads(HumanService.serialize_to_json_string(basemesh))
+    assert human_info["rig"] == "default"
 
 
 def test_change_rig_to_a_missing_custom_rig_is_refused(monkeypatch):

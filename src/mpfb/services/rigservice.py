@@ -1136,6 +1136,43 @@ class RigService:
         return guessed_rig
 
     @staticmethod
+    def find_custom_rig_extending_standard_rig(armature_object: bpy.types.Object, rig_type: str) -> str | None:
+        """
+        Find the custom rig an armature was built from, when that rig extends a standard rig.
+
+        A custom rig made by adding bones to a standard rig still has the bones which identify the
+        standard rig, so `identify_rig` reports it as the standard rig. This is what poses, helpers and
+        weights need, but it is not enough for recreating the armature. Here a custom rig matches if all
+        its identifying bones are in the armature and at least one of them is not in the standard rig.
+
+        Args:
+            armature_object (bpy.types.Object): The armature object to find the custom rig for.
+            rig_type (str): The rig type `identify_rig` reported for the armature.
+
+        Returns:
+            str | None: The rig type of the custom rig, for example `"custom.my_rig"`, or `None` if
+            rig_type is not a standard rig or no custom rig matches.
+        """
+        _LOG.enter()
+        rig_file = os.path.join(LocationService.get_mpfb_data("rigs"), "standard", "rig." + rig_type + ".json")
+        if not os.path.isfile(rig_file):
+            return None
+
+        with open(rig_file, "r", encoding="utf-8") as json_file:
+            rig_definition = json.load(json_file)
+        standard_bones = rig_definition.get("bones", rig_definition)
+
+        from .assetservice import AssetService  # pylint: disable=C0415
+        armature_bones = typing.cast(bpy.types.Armature, armature_object.data).bones
+        for custom_rig in AssetService.get_custom_rigs():
+            identifying_bones = custom_rig.get("identifying_bones", [])
+            if (all(bone in armature_bones for bone in identifying_bones)
+                    and any(bone not in standard_bones for bone in identifying_bones)):
+                return "custom." + typing.cast(str, custom_rig["name"])
+
+        return None
+
+    @staticmethod
     def infer_metarig_type_from_generated(rigify_object: bpy.types.Object) -> str | None:
         """
         Infer the corresponding rigify meta-rig type for a generated rigify rig.
