@@ -1,5 +1,5 @@
 import bpy, os
-from pytest import approx
+import pytest
 from .. import ObjectService
 from .. import HumanService
 from .. import LocationService
@@ -89,6 +89,39 @@ def test_expression_naming_helpers_round_trip():
     for name in ["browInnerUp", "cheekPuff", "tongueOut", "eyeWideRight"]:
         sk = TargetService.expression_name_to_shapekey_name(name)
         assert TargetService.shapekey_name_to_expression_name(sk) == name
+
+
+@pytest.mark.parametrize("macro_name, start, end, shared_target", [
+    ("age", 0.1874998, 0.1874999, "child"),
+    ("age", 0.49998, 0.49999, "young"),
+    ("muscle", 0.49998, 0.49999, "averagemuscle"),
+    ("weight", 0.49998, 0.49999, "averageweight"),
+    ("cupsize", 0.49998, 0.49999, "averagecup"),
+    ("firmness", 0.4998, 0.4999, "averagefirmness"),
+])
+def test_macro_gap_uses_shared_target(macro_name, start, end, shared_target):
+    """The common target has full weight throughout the gap, including both endpoints."""
+    for value in (start, (start + end) / 2, end):
+        assert TargetService._interpolate_macro_components(macro_name, value) == [[shared_target, 1.0]]
+
+
+def test_macro_gap_preserves_target_stack():
+    """The young, average build should have the same targets and weights as the default."""
+    expected = TargetService.calculate_target_stack_from_macro_info_dict(None)
+    assert expected
+    macro_info = TargetService.get_default_macro_info_dict()
+    macro_info.update(age=0.499985, muscle=0.499985, weight=0.499985)
+    assert TargetService.calculate_target_stack_from_macro_info_dict(macro_info) == expected
+
+
+@pytest.mark.parametrize("macro_name, start, end", [
+    ("height", 0.49, 0.51),
+    ("proportions", 0.4999, 0.5),
+])
+def test_neutral_macro_gap_has_no_components(macro_name, start, end):
+    """An empty target name on both sides denotes a neutral range."""
+    for value in (start, (start + end) / 2, end):
+        assert TargetService._interpolate_macro_components(macro_name, value) == []
 
 
 def test_macro_target_stack_only_references_existing_targets():
