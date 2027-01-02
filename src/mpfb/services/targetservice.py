@@ -16,7 +16,7 @@ mapping between a target and a shape key.
 
 import os, gzip, bpy, json, random, re, typing
 from collections.abc import Iterable
-from itertools import count
+from itertools import count, pairwise
 from pathlib import Path
 from typing import Any
 from .logservice import LogService
@@ -1015,6 +1015,15 @@ class TargetService:
                     components.append([low, round(lowweight, 4)])
                 if high:
                     components.append([high, round(highweight, 4)])
+
+        # Some adjacent ranges in macro.json leave a gap around a shared target.
+        # Empty target names mark a neutral range, e.g. for height.
+        if not components:
+            for left, right in pairwise(macrotarget["parts"]):
+                shared = left["high"]
+                if shared and shared == right["low"] and left["highest"] <= value <= right["lowest"]:
+                    components.append([shared, 1.0])
+                    break
 
         _LOG.debug("Components after interpolation", components)
 
